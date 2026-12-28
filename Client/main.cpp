@@ -7,12 +7,23 @@
 #include "sources/auth/register.h"
 #include "sources/auth/login.h"
 
+constexpr uint16_t API_SERVER_PORT = 6767;
+constexpr uint16_t AUX_SERVER_PORT = 6768;
+constexpr uint16_t FILE_SERVER_PORT = 6769;
+
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
+    app.setApplicationName("Virtual Study Group");
 
     Pages pageMgr;
 
-    Register registerForm; Login loginForm;
+    NetworkClient netClient;
+    // De activat când există serverele; altfel apare o eroare de conexiune la fiecare pornire
+    // netClient.connectToServer("127.0.0.1", AUX_SERVER_PORT);
+    // netClient.connectToServer("127.0.0.1", FILE_SERVER_PORT);
+
+    Register registerForm(&netClient);
+    Login loginForm(&netClient);
 
 
     qmlRegisterSingletonInstance("Client", 1, 0, "PageMgr", &pageMgr);

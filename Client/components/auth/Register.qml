@@ -14,6 +14,14 @@ Item {
 
     Component.onCompleted: nameField.forceActiveFocus()
 
+    Connections {
+        target: RegisterForm
+        function onRegisterSuccess() {
+            PageMgr.setCurrentPath("/login")
+        }
+    }
+
+
     function submitForm() {
         RegisterForm.name = nameField.text
         RegisterForm.username = usernameField.text

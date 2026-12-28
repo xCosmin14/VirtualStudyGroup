@@ -1,6 +1,7 @@
 #pragma once
 
 #include "auth_errors.h"
+#include "../networking/networking.h"
 
 #include <QObject>
 #include <QString>
@@ -16,8 +17,12 @@ class Login : public QObject {
 
     private:
         QString error = "";
+        NetworkClient *m_net = nullptr;
         QString formUsername = "", formPassword = "";
+        bool m_startupCheckPending = false;
+        bool m_loginPending = false;
 
+        bool m_darkMode = false;
 
         void setErrorMessage(AuthError e);
         void setErrorMessage(uint16_t code);
@@ -29,13 +34,25 @@ class Login : public QObject {
 
         void sanitize_inputs();
         QByteArray prepare_payload_data();
+        bool saveSession(const QString &uid, const QString &token);
+        bool m_logoutPending = false;
+        void clearSession();
 
     public:
+        explicit Login(NetworkClient *net, QObject *parent = nullptr);
+
         void setUsername(const QString &u);
         void setPassword(const QString &p);
 
         Q_INVOKABLE uint8_t login_request();
+        Q_INVOKABLE void logout();
+        Q_INVOKABLE bool get_startup_status();
+
+        Q_INVOKABLE bool loadDarkMode();
+        Q_INVOKABLE bool saveDarkMode(bool darkMode);
 
     signals:
         void errorMessageChanged();
+        void loginSuccess();
+        void logoutSuccess();
 };

@@ -26,6 +26,7 @@ Item {
 
         property string label: ""
         property string placeholderText: ""
+        property alias validator: input.validator
         property alias text: input.text
         property bool isPassword: false
         property bool showPassword: false
@@ -251,6 +252,7 @@ Item {
                             darkMode: root.isDark
                             onTextChanged: LoginForm.username = text
                             onSubmitted: root.submitForm()
+                            validator: RegularExpressionValidator { regularExpression: /[a-zA-Z0-9]*/ }
                         }
 
                         FloatingOutlinedField {

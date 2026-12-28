@@ -26,7 +26,7 @@ public:
     bool canGoForward() const;
 
     explicit Pages(QObject *parent = nullptr) : QObject(parent) {
-        setCurrentPath("/register");
+        setCurrentPath("/");
     }
 
     Q_INVOKABLE void setCurrentPath(const QString &path);

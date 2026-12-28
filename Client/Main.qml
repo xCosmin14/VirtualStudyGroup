@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic
 
 ApplicationWindow {
-    id: root
+    id: mainRoot
     title: qsTr("Virtual Study Group")
 
     minimumWidth: 360; minimumHeight: 640
@@ -12,17 +12,52 @@ ApplicationWindow {
     color: Theme.bg
 
     property bool isLogged: false
-    onIsLoggedChanged: root.updateRoute()
+    onIsLoggedChanged: mainRoot.updateRoute()
+
+    Component.onCompleted: {
+        Theme.darkMode = LoginForm.loadDarkMode()
+        updateRoute()
+        LoginForm.get_startup_status()
+    }
+
+    Connections {
+        target: Theme
+        function onDarkModeChanged() {
+            LoginForm.saveDarkMode(Theme.darkMode)
+        }
+    }
+
+    Connections {
+        target: LoginForm
+        function onLoginSuccess() {
+            mainRoot.isLogged = true
+            PageMgr.setCurrentPath("/chats")
+        }
+    }
+    Connections {
+        target: LoginForm
+        function onLogoutSuccess() {
+            mainRoot.isLogged = false
+            PageMgr.setCurrentPath("/login")
+        }
+    }
+
+    Connections {
+        target: PageMgr
+        function onCurrentPathChanged() {
+            mainRoot.updateRoute()
+        }
+    }
 
     Shortcut {
         sequence: "F11"
-        onActivated: root.visibility = (root.visibility === Window.Maximized) ? Window.FullScreen : Window.Maximized
+        onActivated: mainRoot.visibility = (mainRoot.visibility === Window.Maximized) ? Window.FullScreen : Window.Maximized
     }
 
     function resolveRouteSource(pathArr) {
         const route = pathArr.length > 0 ? pathArr[0].toLowerCase() : ""
 
-        if (!root.isLogged) {
+        if (!mainRoot.isLogged) {
             return route === "register"
                ? "components/auth/Register.qml"
                : "components/auth/Login.qml"
@@ -70,21 +105,12 @@ ApplicationWindow {
         else routerView.sourceComponent = resolveFallbackComponent(PageMgr.currentPathArr)
     }
 
-    Component.onCompleted: updateRoute()
-
-    Connections {
-        target: PageMgr
-        function onCurrentPathChanged() {
-            root.updateRoute()
-        }
-    }
-
     Component {
         id: notFoundPlaceholder
         Item {
             Text {
                 anchors.centerIn: parent
-                text: "404 — Ruta nu există: " + PageMgr.currentPath
+                text: "404 — Ruta nu există:"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fsH4
                 color: Theme.text

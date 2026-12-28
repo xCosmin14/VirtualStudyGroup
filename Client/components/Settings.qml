@@ -21,6 +21,9 @@ Item {
     signal profileSaved(string newUsername, string newFullName)
     signal avatarChanged(url newAvatar)
 
+    signal logoutRequested()
+    onLogoutRequested: LoginForm.logout()
+
     readonly property color navBorderColor: Theme.darkMode
                                           ? Qt.rgba(Theme.lightBg.r, Theme.lightBg.g, Theme.lightBg.b, 0.14)
                                           : "#c5cade"
@@ -726,37 +729,77 @@ Item {
                                     }
                                 }
 
-                                // Buton "Modifică"
-                                Rectangle {
+                                ColumnLayout {
                                     Layout.fillWidth: root.isMobile
                                     Layout.preferredWidth: root.isMobile ? -1 : 154
-                                    Layout.preferredHeight: root.isMobile ? 44 : 52
-                                    radius: Theme.space12
-                                    color: editHover.hovered
-                                           ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.24)
-                                           : Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.15)
-                                    border.width: 1
-                                    border.color: Theme.darkMode
-                                                  ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.55)
-                                                  : "#81d2f9"
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: root.isMobile ? Theme.space8 : Theme.space12
 
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: qsTr("Modifică")
-                                        font.family: Theme.fontFamily
-                                        font.weight: 400
-                                        font.pixelSize: Theme.fsBase
-                                        color: Theme.text
+                                    // Buton "Modifică"
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: root.isMobile ? 44 : 52
+                                        radius: Theme.space12
+                                        color: editHover.hovered
+                                               ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.24)
+                                               : Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.15)
+                                        border.width: 1
+                                        border.color: Theme.darkMode
+                                                      ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.55)
+                                                      : "#81d2f9"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: qsTr("Modifică")
+                                            font.family: Theme.fontFamily
+                                            font.weight: 400
+                                            font.pixelSize: Theme.fsBase
+                                            color: Theme.text
+                                        }
+
+                                        HoverHandler {
+                                            id: editHover
+                                            cursorShape: Qt.PointingHandCursor
+                                        }
+                                        TapHandler {
+                                            onTapped: {
+                                                usernameInput.forceActiveFocus()
+                                                usernameInput.selectAll()
+                                            }
+                                        }
                                     }
 
-                                    HoverHandler {
-                                        id: editHover
-                                        cursorShape: Qt.PointingHandCursor
-                                    }
-                                    TapHandler {
-                                        onTapped: {
-                                            usernameInput.forceActiveFocus()
-                                            usernameInput.selectAll()
+                                    // Buton "Log out"
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: root.isMobile ? 44 : 52
+                                        radius: Theme.space12
+                                        color: logoutTap.pressed
+                                               ? Qt.darker(Theme.semanticRed, 1.16)
+                                               : (logoutHover.hovered
+                                                  ? Qt.darker(Theme.semanticRed, 1.08)
+                                                  : Theme.semanticRed)
+
+                                        Behavior on color {
+                                            ColorAnimation { duration: 120 }
+                                        }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: qsTr("Log out")
+                                            font.family: Theme.fontFamily
+                                            font.weight: 400
+                                            font.pixelSize: Theme.fsBase
+                                            color: Theme.white
+                                        }
+
+                                        HoverHandler {
+                                            id: logoutHover
+                                            cursorShape: Qt.PointingHandCursor
+                                        }
+                                        TapHandler {
+                                            id: logoutTap
+                                            onTapped: root.logoutRequested()
                                         }
                                     }
                                 }

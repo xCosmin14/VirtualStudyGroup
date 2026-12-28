@@ -46,6 +46,7 @@ qt_add_qml_module(appClient
         assets/images/Hamster1.jpg assets/images/Hamster2.jpg assets/images/Hamster3.jpg
         assets/images/LearningTogether.png
         assets/images/LoginIllustration.png
+        SOURCES sources/networking/networking.cpp sources/networking/networking.h
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

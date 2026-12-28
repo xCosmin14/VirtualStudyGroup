@@ -1,6 +1,7 @@
 #pragma once
 
 #include "auth_errors.h"
+#include "../networking/networking.h"
 
 #include <QObject>
 #include <QString>
@@ -15,32 +16,32 @@ class Register : public QObject {
     Q_PROPERTY(QString password MEMBER formPassword WRITE setPassword)
     Q_PROPERTY(QString confirmPassword MEMBER formConfirmPassword WRITE setConfirmPassword)
 
-    private:
-        QString error = "";
-        QString formUsername = "", formName = "",
-                formPassword = "", formConfirmPassword = "";
+private:
+    NetworkClient *m_net = nullptr;
+    QString error = "";
+    QString formUsername = "", formName = "", formPassword = "", formConfirmPassword = "";
 
+    void setErrorMessage(AuthError e);
+    void setErrorMessage(uint16_t code);
 
-        void setErrorMessage(AuthError e);
-        void setErrorMessage(uint16_t code);
+    bool check_username();
+    bool check_name();
+    bool check_password();
 
+    void sanitize_inputs();
+    QByteArray prepare_payload_data();
 
-        bool check_username();
-        bool check_name();
-        bool check_password();
+public:
+    explicit Register(NetworkClient *net, QObject *parent = nullptr);
 
+    void setUsername(const QString &u);
+    void setName(const QString &n);
+    void setPassword(const QString &p);
+    void setConfirmPassword(const QString &cp);
 
-        void sanitize_inputs();
-        void prepare_payload_data();
+    Q_INVOKABLE uint16_t register_request();
 
-    public:
-        void setUsername(const QString &u);
-        void setName(const QString &n);
-        void setPassword(const QString &p);
-        void setConfirmPassword(const QString &cp);
-
-        Q_INVOKABLE uint16_t register_request();
-
-    signals:
-        void errorMessageChanged();
+signals:
+    void errorMessageChanged();
+    void registerSuccess();
 };
