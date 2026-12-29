@@ -20,11 +20,24 @@
 
 ## Componente server (fișiere)
 
-- FTP pentru upload/download + notebook-uri (TCP)
-- Mesaje și tot ce ține de tag-uri, notificări în chat (TCP)
-- Status online și typing prin UDP
-- Login/Register, schimbare info profil, căutare/adăugare prieteni (TCP)
-- Auxiliare chaturi: căutare mesaje, taskuri, deadline-uri/alarme, poll-uri (TCP)
+**Trei procese separate, după profilul de trafic:** `api_server` (request/response), `realtime_server` (conexiuni lungi, mesaje mici) și `file_server` (transferuri lungi). Un upload mare nu poate îngheța chatul, iar un crash rămâne izolat.
+
+**Storage partajat:** o singură bază SQLite (WAL + FTS5), accesată de toate cele trei procese.
+
+**Bus intern:** `realtime_server` expune un socket intern (Unix domain sau TCP pe 127.0.0.1) cu comenzi de tip `EVENT <channel_id> <tip> <payload>`. `api_server` și `file_server` îl folosesc ca să declanșeze livrări live.
+
+- ### api_server - TCP - 2/3 pthread workers 
+
+  ​	Login + register + info cont + prieteni + căutare mesaje + deadlines + alarme + polls
+
+- ### realtime_server - 2 epoll workers
+
+  - **Thread epoll:** TCP pentru mesaje, taguri și notificări. UDP doar pentru typing, ca best-effort.
+  - **Thread writer (persistență):** primește mesajele printr-o coadă și le scrie în batch-uri, într-o singură tranzacție. Thread-ul epoll nu face I/O pe disc, nici pentru log-uri (scrie în buffer).
+
+- ### file_server - tcp - 2 pthread workers
+
+  ​	Tot ce ține de fișiere + notebooks
 
 
 

@@ -39,6 +39,7 @@ qt_add_qml_module(appClient
         sources/auth/login.h sources/auth/login.cpp
         sources/auth/register.h sources/auth/register.cpp
         sources/auth/auth_errors.h
+        sources/settings/settings.cpp sources/settings/settings.h
 
     RESOURCES
         assets/icons/Notification.svg assets/icons/Search.svg assets/icons/Seen.svg

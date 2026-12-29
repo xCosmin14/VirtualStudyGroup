@@ -9,6 +9,11 @@
 #include <atomic>
 #include <cstdint>
 
+enum RequestId {
+    REQ_REGISTER = 1, REQ_LOGIN, REQ_LOGIN_CHECK, REQ_LOGOUT,
+    REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA
+};
+
 class SocketSender : public QObject {
     Q_OBJECT
 
@@ -56,4 +61,6 @@ class NetworkClient : public QObject {
         void logoutResponse(uint16_t statusCode);
         void loginCheckResponse(uint16_t statusCode);
         void chatPacketReceived(const QByteArray &payload);
+        void getMyDataResponse(uint16_t statusCode, const QString name, const QString username, const QByteArray &photo);
+        void changeUserDataResponse(uint16_t statusCode);
 };

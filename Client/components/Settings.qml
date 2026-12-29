@@ -11,9 +11,6 @@ Item {
     readonly property bool isMobile: root.width < 960
     readonly property bool showDecorationColumn: !root.isMobile && root.width >= 1240
 
-    property string username: "VaseaCuriosul67"
-    property string fullName: "Vasile Popescu"
-    property string avatarSource: "../assets/images/Hamster1.jpg"
     property string searchQuery: ""
     property bool savedBannerVisible: false
     property bool notificationsOpen: false
@@ -56,16 +53,19 @@ Item {
     }
 
     function savePersonalDetails() {
-        var nextUser = usernameInput.text.trim()
-        var nextName = fullNameInput.text.trim()
-        if (nextUser.length > 0)
-            root.username = nextUser
-        if (nextName.length > 0)
-            root.fullName = nextName
+        SettingsForm.changeUserData(usernameInput.text.trim(), fullNameInput.text.trim(),
+                                    passwordFields.itemAt(0).text, passwordFields.itemAt(1).text)
+    }
 
-        root.savedBannerVisible = true
-        savedTimer.restart()
-        root.profileSaved(root.username, root.fullName)
+    Connections {
+        target: SettingsForm
+        function onUserDataSaved() {
+            passwordFields.itemAt(0).text = ""
+            passwordFields.itemAt(1).text = ""
+            savedTimer.restart()
+            root.profileSaved(usernameInput.text.trim(), fullNameInput.text.trim())
+            root.savedBannerVisible = true
+        }
     }
 
     Timer {
@@ -79,12 +79,12 @@ Item {
         id: avatarFileDialog
         title: qsTr("Alege o poză de profil")
         nameFilters: [
-            qsTr("Imagini (*.png *.jpg *.jpeg *.webp *.bmp)"),
+            qsTr("Imagini (*.png *.jpg *.jpeg *.bmp)"),
             qsTr("Toate fișierele (*)")
         ]
         onAccepted: {
             if (selectedFile && selectedFile.toString().length > 0) {
-                root.avatarSource = selectedFile.toString()
+                SettingsForm.changePhoto(selectedFile)
                 root.avatarChanged(selectedFile)
             }
         }
@@ -667,7 +667,7 @@ Item {
 
                                         CircularAvatar {
                                             anchors.fill: parent
-                                            source: root.avatarSource
+                                            source: SettingsForm.photo
                                             showRing: true
                                         }
 
@@ -708,7 +708,7 @@ Item {
 
                                         Text {
                                             Layout.fillWidth: true
-                                            text: root.username
+                                            text: SettingsForm.username
                                             font.family: Theme.fontFamily
                                             font.weight: Font.DemiBold
                                             font.pixelSize: root.isMobile ? Theme.fsBase : Theme.fsH6
@@ -718,7 +718,7 @@ Item {
 
                                         Text {
                                             Layout.fillWidth: true
-                                            text: root.fullName
+                                            text: SettingsForm.name
                                             font.family: Theme.fontFamily
                                             font.weight: Font.Normal
                                             font.pixelSize: root.isMobile ? Theme.fsSmall : Theme.fsBase
@@ -799,7 +799,12 @@ Item {
                                         }
                                         TapHandler {
                                             id: logoutTap
-                                            onTapped: root.logoutRequested()
+                                            onTapped: {
+                                                root.logoutRequested()
+                                                SettingsForm.name = ""
+                                                SettingsForm.username = ""
+                                                SettingsForm.photo = ""
+                                            }
                                         }
                                     }
                                 }
@@ -841,7 +846,8 @@ Item {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: qsTr("Schimbă numele și numele de utilizator.")
+                                        text: qsTr("Schimbă numele, numele de utilizator sau parola. Lasă parola goală ca să rămână aceeași.")
+                                        wrapMode: Text.WordWrap
                                         font.family: Theme.fontFamily
                                         font.weight: Font.Normal
                                         font.pixelSize: Theme.fsSmall
@@ -856,7 +862,7 @@ Item {
                                     Layout.topMargin: root.isMobile ? Theme.space16 : 28
                                     Layout.bottomMargin: root.isMobile ? Theme.space16 : Theme.space32
                                     columns: root.isMobile ? 1 : 2
-                                    rows: root.isMobile ? 2 : 1
+                                    uniformCellWidths: true
                                     columnSpacing: Theme.space24
                                     rowSpacing: Theme.space16
 
@@ -890,7 +896,7 @@ Item {
                                                 anchors.leftMargin: Theme.space16
                                                 anchors.rightMargin: Theme.space16
                                                 verticalAlignment: TextInput.AlignVCenter
-                                                text: root.username
+                                                text: SettingsForm.username
                                                 font.family: Theme.fontFamily
                                                 font.weight: Font.Medium
                                                 font.pixelSize: Theme.fsBase
@@ -932,7 +938,7 @@ Item {
                                                 anchors.leftMargin: Theme.space16
                                                 anchors.rightMargin: Theme.space16
                                                 verticalAlignment: TextInput.AlignVCenter
-                                                text: root.fullName
+                                                text: SettingsForm.name
                                                 font.family: Theme.fontFamily
                                                 font.weight: Font.Medium
                                                 font.pixelSize: Theme.fsBase
@@ -943,6 +949,69 @@ Item {
                                             }
                                         }
                                     }
+
+                                    // Câmpurile 3 și 4: parola nouă (itemAt(0)) și confirmarea ei (itemAt(1))
+                                    Repeater {
+                                        id: passwordFields
+                                        model: [qsTr("Parola nouă"), qsTr("Confirmă parola")]
+
+                                        ColumnLayout {
+                                            id: passwordField
+                                            required property string modelData
+                                            property alias text: passwordInput.text
+
+                                            Layout.fillWidth: true
+                                            spacing: Theme.space8
+
+                                            Text {
+                                                text: passwordField.modelData
+                                                font.family: Theme.fontFamily
+                                                font.weight: Font.Medium
+                                                font.pixelSize: Theme.fsSmall
+                                                color: passwordInput.activeFocus ? Theme.focusColor : Theme.text
+                                            }
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: root.isMobile ? 48 : 56
+                                                radius: Theme.space8
+                                                color: Theme.bg
+                                                border.width: passwordInput.activeFocus ? 2 : 1
+                                                border.color: passwordInput.activeFocus ? Theme.focusColor : root.inputBorderColor
+
+                                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                                TapHandler { onTapped: passwordInput.forceActiveFocus() }
+
+                                                TextInput {
+                                                    id: passwordInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Theme.space16
+                                                    anchors.rightMargin: Theme.space16
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    echoMode: TextInput.Password
+                                                    font.family: Theme.fontFamily
+                                                    font.weight: Font.Medium
+                                                    font.pixelSize: Theme.fsBase
+                                                    color: activeFocus ? Theme.focusColor : Theme.text
+                                                    selectionColor: Theme.focusColor
+                                                    clip: true
+                                                    onAccepted: root.savePersonalDetails()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.bottomMargin: Theme.space16
+                                    visible: SettingsForm.errorMessage !== ""
+                                    text: SettingsForm.errorMessage
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontFamily
+                                    font.weight: Font.Medium
+                                    font.pixelSize: Theme.fsSmall
+                                    color: Theme.semanticRed
                                 }
 
                                 // Acțiuni formular

@@ -1,5 +1,6 @@
 #include "login.h"
 #include "auth_errors.h"
+#include "../settings/settings.h"
 
 #include <QRegularExpression>
 #include <QtEndian>
@@ -51,7 +52,7 @@ bool Login::check_password() {
     return true;
 }
 
-static void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value) {
+void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value) {
     buf.append(key); buf.append(':');
     buf.append(QByteArray::number(value.size()));
     buf.append(':'); buf.append(value);
@@ -103,7 +104,7 @@ QByteArray Login::prepare_payload_data() {
 }
 
 
-static QJsonObject readSessionObject() {
+QJsonObject readSessionObject() {
     const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (dirPath.isEmpty()) return {};
 

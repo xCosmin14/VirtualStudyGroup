@@ -32,6 +32,7 @@ ApplicationWindow {
         function onLoginSuccess() {
             mainRoot.isLogged = true
             PageMgr.setCurrentPath("/chats")
+            SettingsForm.getMyData()
         }
     }
     Connections {

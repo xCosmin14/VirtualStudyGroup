@@ -6,7 +6,12 @@
 #include <QObject>
 #include <QString>
 #include <QByteArray>
+#include <QJsonObject>
 #include <cstdint>
+
+// Folosite și de Settings
+void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value);
+QJsonObject readSessionObject();
 
 class Login : public QObject {
     Q_OBJECT

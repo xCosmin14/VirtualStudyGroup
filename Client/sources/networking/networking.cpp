@@ -223,22 +223,32 @@ void NetworkClient::receiveLoop(int fd) {
         QByteArray reqId = extractField(response, "Request-ID");
         QByteArray token = extractField(response, "Device-Token");
         QByteArray uid   = extractField(response, "User-ID");
+
+        QByteArray name  = extractField(response, "Name");
+        QByteArray username  = extractField(response, "Username");
+        QByteArray photo  = extractField(response, "Photo");
         
         bool ok = false;
         const int id = reqId.toInt(&ok);
         if (!ok) continue;
         switch (id) {
-            case 1:
+            case REQ_REGISTER:
                 emit registerResponse(status);
                 break;
-            case 2:
+            case REQ_LOGIN:
                 emit loginResponse(status, QString::fromUtf8(uid), QString::fromUtf8(token));
                 break;
-            case 3:
+            case REQ_LOGIN_CHECK:
                 emit loginCheckResponse(status);
                 break;
-            case 4:
+            case REQ_LOGOUT:
                 emit logoutResponse(status);
+                break;
+            case REQ_GET_MY_DATA:
+                emit getMyDataResponse(status, name, username, photo);
+                break;
+            case REQ_CHANGE_USER_DATA:
+                emit changeUserDataResponse(status);
                 break;
             default:
                 break;

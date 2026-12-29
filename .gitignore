@@ -54,3 +54,13 @@ compile_commands.json
 *creator.user*
 
 *_qmlcache.qrc
+
+# Server
+*.db
+*.db-wal
+*.db-shm
+Server/api_server
+Server/user_files/
+
+# Scris de mână, nu generat de qmake
+!Server/Makefile
