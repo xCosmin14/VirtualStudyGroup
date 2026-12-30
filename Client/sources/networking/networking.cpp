@@ -250,6 +250,12 @@ void NetworkClient::receiveLoop(int fd) {
             case REQ_CHANGE_USER_DATA:
                 emit changeUserDataResponse(status);
                 break;
+            case REQ_SEARCH_USERS:
+                emit searchUsersResponse(status, extractField(response, "Query"), extractField(response, "Users"));
+                break;
+            case REQ_ADD_FRIEND:
+                emit addFriendResponse(status, QString::fromUtf8(extractField(response, "Target-Username")));
+                break;
             default:
                 break;
         }

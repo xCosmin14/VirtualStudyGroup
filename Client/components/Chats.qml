@@ -131,6 +131,33 @@ Item {
         })
     }
 
+    function friendRequestText(status) {
+        switch (status) {
+            case 0:   return qsTr("Se trimite...")
+            case 201: return qsTr("Cerere trimisă")
+            case 401: return qsTr("Sesiunea a expirat. Conectează-te din nou.")
+            case 404: return qsTr("Utilizatorul nu mai există.")
+            case 409: return qsTr("Prieteni sau în așteptare")
+            default:  return qsTr("Eroare server (cod %1).").arg(status)
+        }
+    }
+
+    // Căutarea pleacă doar după ce utilizatorul se oprește din tastat
+    Timer {
+        id: searchTimer
+        interval: 300
+        onTriggered: SearchForm.searchUsers(root.searchQuery)
+    }
+    Component.onDestruction: SearchForm.searchUsers("")
+
+    Connections {
+        target: SearchForm
+        function onResultsChanged() {
+            if (SearchForm.users.length > 0 || SearchForm.message !== "") searchPopup.open()
+            else searchPopup.close()
+        }
+    }
+
     Timer {
         id: leaveConfirmTimer
         interval: 3500
@@ -831,6 +858,7 @@ Item {
 
                     // Câmp căutare
                     Rectangle {
+                        id: searchBox
                         Layout.fillWidth: root.isMobile
                         Layout.preferredWidth: root.isMobile ? -1 : Math.min(659, parent.width - 84)
                         Layout.preferredHeight: 44
@@ -841,6 +869,107 @@ Item {
 
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: searchInput.forceActiveFocus() }
+
+                        // Utilizatorii găsiți
+                        Popup {
+                            id: searchPopup
+                            y: searchBox.height + Theme.space8
+                            width: searchBox.width
+                            padding: Theme.space8
+                            closePolicy: Popup.CloseOnPressOutsideParent
+
+                            background: Rectangle {
+                                radius: Theme.space12
+                                color: Theme.bg
+                                border.width: 1
+                                border.color: root.borderColor
+                            }
+
+                            contentItem: ListView {
+                                implicitHeight: SearchForm.message !== "" ? 48 : Math.min(contentHeight, 360)
+                                clip: true
+                                model: SearchForm.users
+
+                                Text {
+                                    anchors.fill: parent
+                                    visible: SearchForm.message !== ""
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: SearchForm.message
+                                    elide: Text.ElideRight
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fsSmall
+                                    color: Theme.text
+                                    opacity: 0.65
+                                }
+
+                                delegate: RowLayout {
+                                    readonly property var requestStatus: SearchForm.friendRequests[modelData.username]
+                                                                          ?? (modelData.related ? 409 : undefined)
+
+                                    width: ListView.view.width
+                                    height: 60
+                                    spacing: Theme.space12
+
+                                    Settings.CircularAvatar {
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 40
+                                        Layout.leftMargin: Theme.space8
+                                        source: modelData.photo
+                                        fallbackText: modelData.name.charAt(0).toUpperCase()
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Theme.space4
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.username
+                                            font.family: Theme.fontFamily
+                                            font.weight: Font.DemiBold
+                                            font.pixelSize: Theme.fsSmall
+                                            color: Theme.text
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: requestStatus === undefined ? modelData.name : root.friendRequestText(requestStatus)
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fsSmall
+                                            color: Theme.text
+                                            opacity: 0.65
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Button {
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 40
+                                        Layout.rightMargin: Theme.space8
+                                        // Rămâne vizibil la eroare de server, ca să poți încerca din nou
+                                        visible: modelData.username !== SettingsForm.username
+                                                 && (requestStatus === undefined || requestStatus >= 500)
+                                        text: qsTr("Adaugă prieten")
+                                        display: AbstractButton.IconOnly
+                                        focusPolicy: Qt.TabFocus   // clicul nu scoate cursorul din căutare
+                                        icon.source: "../assets/icons/AddFriend.svg"
+                                        icon.width: 22
+                                        icon.height: 22
+                                        icon.color: hovered ? Theme.accentCyan : Theme.text
+                                        background: Rectangle {
+                                            radius: Theme.space8
+                                            color: parent.hovered
+                                                   ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.18)
+                                                   : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
+                                        }
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        onClicked: SearchForm.addFriend(modelData.username)
+                                    }
+                                }
+                            }
+                        }
 
                         RowLayout {
                             anchors.fill: parent
@@ -859,12 +988,17 @@ Item {
                                 color: activeFocus ? Theme.focusColor : Theme.text
                                 selectionColor: Theme.focusColor
                                 clip: true
-                                onTextChanged: root.searchQuery = text
+                                onTextChanged: {
+                                    root.searchQuery = text
+                                    searchTimer.restart()
+                                }
+                                Keys.onEscapePressed: searchPopup.close()
+                                TapHandler { onTapped: if (SearchForm.users.length > 0) searchPopup.open() }
 
                                 Text {
                                     anchors.fill: parent
                                     verticalAlignment: Text.AlignVCenter
-                                    text: qsTr("Caută grupuri sau prieteni...")
+                                    text: qsTr("Caută grupuri sau utilizatori...")
                                     font: searchInput.font
                                     color: searchInput.activeFocus ? Theme.focusColor : Theme.text
                                     opacity: root.isMobile ? 0.65 : 0.75

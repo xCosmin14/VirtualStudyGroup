@@ -59,14 +59,14 @@ protocol::Status queries::check_logged_in(sqlite3* db, std::string_view uid, std
     }
 
     if (uid.empty() || token.empty()) {
-        fprintf(stderr, "[check_logged_in] Missing field (uid_len=%zu, token_len=%zu)\n",
+        fprintf(stderr, "[check_logged_in QUERY] Missing field (uid_len=%zu, token_len=%zu)\n",
                 uid.size(), token.size());
         return protocol::Status::BAD_REQUEST;
     }
 
     const int64_t uid_val = parse_uid(uid);
     if (uid_val == 0) {
-        fprintf(stderr, "[check_logged_in] Invalid UID: '%.*s'\n",
+        fprintf(stderr, "[check_logged_in QUERY] Invalid UID: '%.*s'\n",
                 static_cast<int>(uid.size()), uid.data());
         return protocol::Status::BAD_REQUEST;
     }
@@ -91,7 +91,7 @@ protocol::Status queries::check_logged_in(sqlite3* db, std::string_view uid, std
     if (rc == SQLITE_ROW)  return protocol::Status::OK;
     if (rc == SQLITE_DONE) return protocol::Status::UNAUTHORIZED;
 
-    fprintf(stderr, "[check_logged_in] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
+    fprintf(stderr, "[check_logged_in QUERY] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
     return protocol::Status::INTERNAL_SERVER_ERROR;
 }
 
@@ -168,7 +168,7 @@ token_resp queries::generate_device_token(sqlite3* db, int64_t uid) {
 
     int rc = stmt.step();
     if (rc != SQLITE_DONE) {
-        fprintf(stderr, "[generate_device_token] INSERT error (%d): %s\n",
+        fprintf(stderr, "[generate_device_token QUERY] INSERT error (%d): %s\n",
             rc, sqlite3_errmsg(db));
         return {false};
     }
@@ -203,7 +203,7 @@ settings_data queries::profile_data_query(sqlite3* db, int64_t uid) {
     if (!stmt.ok() || !stmt.bind_int(1, uid)) return {false};
     int rc = stmt.step();
     if (rc != SQLITE_ROW) {
-        fprintf(stderr, "[profile_data_query] No profile for uid %lld (%d): %s\n",
+        fprintf(stderr, "[profile_data QUERY] No profile for uid %lld (%d): %s\n",
             static_cast<long long>(uid), rc, sqlite3_errmsg(db));
         return {false};
     }
@@ -239,17 +239,146 @@ protocol::Status queries::update_profile_data_query(
     ) return protocol::Status::INTERNAL_SERVER_ERROR;
 
     int rc = stmt.step();
-
     if (rc == SQLITE_DONE) return protocol::Status::OK;
     if ((rc & 0xFF) == SQLITE_CONSTRAINT) {
         if (sqlite3_extended_errcode(db) == SQLITE_CONSTRAINT_UNIQUE) //username luat
             return protocol::Status::CONFLICT;
 
-        fprintf(stderr, "[update_profile_data_query] SQL constraint failed: %s\n", sqlite3_errmsg(db));
+        fprintf(stderr, "[update_profile_data QUERY] SQL constraint failed: %s\n", sqlite3_errmsg(db));
         return protocol::Status::BAD_REQUEST;
     }
 
-    fprintf(stderr, "[update_profile_data_query] UPDATE error (%d): %s\n", rc, sqlite3_errmsg(db));
+    fprintf(stderr, "[update_profile_data QUERY] UPDATE error (%d): %s\n", rc, sqlite3_errmsg(db));
 
     return protocol::Status::INTERNAL_SERVER_ERROR;
+}
+
+protocol::Status queries::search_users_query(sqlite3* db, int64_t uid, std::string_view text, std::vector<user_match>& out) {
+    if (db == nullptr) return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    // % și _ scrise de utilizator se caută ca text, nu ca wildcard
+    std::string pattern = "%";
+    for (char c : text) {
+        if (c == '%' || c == '_' || c == '\\') pattern.push_back('\\');
+        pattern.push_back(c);
+    }
+    pattern.push_back('%');
+
+    // shortcut: primele 20 de rezultate, paginare când sunt mai mulți utilizatori cu nume asemănătoare
+    DB::Statement stmt(
+        db,
+        "SELECT username, display_name, photo_path, "
+            "EXISTS (SELECT 1 FROM Friendships WHERE uid_1 = MIN(?2, uid) AND uid_2 = MAX(?2, uid)) OR "
+            "EXISTS (SELECT 1 FROM Friend_Requests "
+                "WHERE MIN(sender_uid, target_uid) = MIN(?2, uid) AND MAX(sender_uid, target_uid) = MAX(?2, uid)) "
+        "FROM Users "
+        "WHERE display_name LIKE ?1 ESCAPE '\\' ORDER BY display_name LIMIT 20;"
+    );
+    if (!stmt.ok() || !stmt.bind_text(1, pattern) || !stmt.bind_int(2, uid)) return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    int rc;
+    while ((rc = stmt.step()) == SQLITE_ROW)
+        out.push_back({std::string(stmt.col_text(0)), std::string(stmt.col_text(1)), std::string(stmt.col_text(2)), stmt.col_int(3) != 0});
+    if (rc == SQLITE_DONE) return protocol::Status::OK;
+
+    fprintf(stderr, "[search_users QUERY] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
+    return protocol::Status::INTERNAL_SERVER_ERROR;
+}
+
+protocol::Status queries::send_friend_request(sqlite3* db, int64_t uid, std::string_view target_username) {
+    if (db == nullptr) return protocol::Status::INTERNAL_SERVER_ERROR;
+    if (uid <= 0 || target_username.empty()) return protocol::Status::BAD_REQUEST;
+
+    DB::Statement stmt1(db, "SELECT uid FROM users WHERE username=?1");
+    if (
+        !stmt1.ok() || !stmt1.bind_text(1, target_username)
+    ) return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    int rc = stmt1.step();
+    if (rc == SQLITE_DONE) return protocol::Status::NOT_FOUND;
+    if (rc != SQLITE_ROW) {
+        fprintf(stderr, "[send_friend_request QUERY] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
+        return protocol::Status::INTERNAL_SERVER_ERROR;
+    }
+
+    int64_t target_uid = stmt1.col_int(0);
+    if (target_uid == uid) return protocol::Status::BAD_REQUEST;
+
+    DB::Statement stmt2(
+        db, 
+        "INSERT INTO Friend_Requests (sender_uid, target_uid) SELECT ?1, ?2 "
+        "WHERE NOT EXISTS (SELECT 1 FROM Friendships WHERE uid_1 = MIN(?1, ?2) AND uid_2 = MAX(?1, ?2));"
+    );
+    if (
+        !stmt2.ok() || !stmt2.bind_int(1, uid) || !stmt2.bind_int(2, target_uid)
+    ) return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    rc = stmt2.step();
+    if (rc == SQLITE_DONE)   
+        return sqlite3_changes(db) > 0 ? protocol::Status::CREATED : protocol::Status::CONFLICT;
+    if (sqlite3_extended_errcode(db) == SQLITE_CONSTRAINT_UNIQUE)   
+        return protocol::Status::CONFLICT;
+
+    fprintf(stderr, "[send_friend_request QUERY] INSERT error (%d): %s\n", rc, sqlite3_errmsg(db));
+    return protocol::Status::INTERNAL_SERVER_ERROR;
+}
+protocol::Status queries::answer_friend_request_query(sqlite3* db, int64_t uid, int64_t target_uid, bool action) {
+    if (db == nullptr) return protocol::Status::INTERNAL_SERVER_ERROR;
+    if (uid <= 0 || target_uid <= 0) return protocol::Status::BAD_REQUEST;
+
+    // Tranzacție: dacă INSERT-ul eșuează, cererea nu trebuie să se piardă
+    auto fail = [db](const char* step) {
+        fprintf(stderr, "[answer_friend_request QUERY] %s error (%d): %s\n",
+            step, sqlite3_extended_errcode(db), sqlite3_errmsg(db));
+        sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return protocol::Status::INTERNAL_SERVER_ERROR;
+    };
+    if (sqlite3_exec(db, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr) != SQLITE_OK) return fail("BEGIN");
+
+    DB::Statement stmt1(
+        db,
+        "DELETE FROM Friend_Requests "
+        "WHERE (sender_uid = ?2 AND target_uid = ?1) OR (?3 = 0 AND sender_uid = ?1 AND target_uid = ?2);"
+    );
+    if (
+        !stmt1.ok() || !stmt1.bind_int(1, uid) || !stmt1.bind_int(2, target_uid) || !stmt1.bind_int(3, action) ||
+        stmt1.step() != SQLITE_DONE
+    ) return fail("DELETE");
+
+    if (sqlite3_changes(db) == 0) {
+        sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return protocol::Status::NOT_FOUND;
+    }
+
+    if (action) {
+        DB::Statement stmt2(
+            db,
+            "INSERT INTO Friendships (uid_1, uid_2) VALUES (MIN(?1, ?2), MAX(?1, ?2)) "
+            "ON CONFLICT DO NOTHING;"
+        );
+        if (
+            !stmt2.ok() || !stmt2.bind_int(1, uid) || !stmt2.bind_int(2, target_uid) ||
+            stmt2.step() != SQLITE_DONE
+        ) return fail("INSERT");
+    }
+
+    if (sqlite3_exec(db, "COMMIT;", nullptr, nullptr, nullptr) != SQLITE_OK) return fail("COMMIT");
+    return protocol::Status::OK;
+}
+
+protocol::Status queries::delete_friend_query(sqlite3* db, int64_t uid, int64_t target_uid) {
+    if (db == nullptr) return protocol::Status::INTERNAL_SERVER_ERROR;
+    if (uid <= 0 || target_uid <= 0) return protocol::Status::BAD_REQUEST;
+
+    DB::Statement stmt(db, "DELETE FROM Friendships WHERE uid_1 = MIN(?1, ?2) AND uid_2 = MAX(?1, ?2);");
+    if (!stmt.ok() || !stmt.bind_int(1, uid) || !stmt.bind_int(2, target_uid))
+        return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    int rc = stmt.step();
+    if (rc != SQLITE_DONE) {
+        fprintf(stderr, "[delete_friend QUERY] DELETE error (%d): %s\n", rc, sqlite3_errmsg(db));
+        return protocol::Status::INTERNAL_SERVER_ERROR;
+    }
+
+    return sqlite3_changes(db) > 0 ? protocol::Status::OK : protocol::Status::NOT_FOUND;
 }

@@ -4,6 +4,7 @@
 
 #include "sources/pagemgr/pagemgr.h"
 #include "sources/settings/settings.h"
+#include "sources/search/search.h"
 
 #include "sources/auth/register.h"
 #include "sources/auth/login.h"
@@ -26,11 +27,13 @@ int main(int argc, char *argv[]) {
     Register registerForm(&netClient);
     Login loginForm(&netClient);
     Settings settings(&netClient);
+    Search search(&netClient);
 
 
     qmlRegisterSingletonInstance("Client", 1, 0, "PageMgr", &pageMgr);
 
     qmlRegisterSingletonInstance("Client", 1, 0, "SettingsForm", &settings);
+    qmlRegisterSingletonInstance("Client", 1, 0, "SearchForm", &search);
 
     qmlRegisterSingletonInstance("Client", 1, 0, "RegisterForm", &registerForm);
     qmlRegisterSingletonInstance("Client", 1, 0, "LoginForm", &loginForm);

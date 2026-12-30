@@ -1,3 +1,4 @@
+#include <memory>
 #include <unistd.h>
 
 #include "accounts.h"
@@ -24,6 +25,52 @@ static std::string save_temp_photo(std::string_view photo) {
         return "";
     }
     return tmp;
+}
+
+// false doar la eroare de citire. Fișier lipsă = fără poză.
+static bool read_photo(const std::string& photo_path, std::string& photo) {
+    photo.clear();
+    if (photo_path.empty()) return true;
+
+    const std::string full_path = PHOTO_DIR + photo_path;
+    FILE* photo_file = fopen(full_path.c_str(), "rb");
+    if (photo_file == nullptr) {
+        fprintf(stderr, "[read_photo] Error opening profile picture (%s): %s\n", full_path.c_str(), strerror(errno));
+        return true;
+    }
+
+    static constexpr size_t CHUNK = 1024 * 1024;
+    size_t n = 0;
+    do {
+        const size_t old_size = photo.size();
+        photo.resize(old_size + CHUNK);
+        n = fread(&photo[old_size], 1, CHUNK, photo_file);
+        photo.resize(old_size + n);
+    } while (n == CHUNK);
+
+    const bool read_failed = ferror(photo_file);
+    fclose(photo_file);
+    if (read_failed) {
+        fprintf(stderr, "[read_photo] Error reading profile picture (%s)\n", full_path.c_str());
+        photo.clear();
+    }
+    return !read_failed;
+}
+
+static std::string to_base64(std::string_view in) {
+    static constexpr char CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((in.size() + 2) / 3 * 4);
+    for (size_t i = 0; i < in.size(); i += 3) {
+        uint32_t v = 0;
+        for (size_t j = 0; j < 3; ++j)
+            v = v << 8 | (i + j < in.size() ? static_cast<unsigned char>(in[i + j]) : 0);
+        out.push_back(CHARS[v >> 18]);
+        out.push_back(CHARS[v >> 12 & 63]);
+        out.push_back(i + 1 < in.size() ? CHARS[v >> 6 & 63] : '=');
+        out.push_back(i + 2 < in.size() ? CHARS[v & 63] : '=');
+    }
+    return out;
 }
 
 
@@ -176,36 +223,9 @@ namespace UserHandlers {
         res.add("Name", rc.name);
         res.add("Username", rc.username);
 
-        if (rc.photo_path.empty()) {
-            res.add("Photo", "");
-            return;
-        }
-
-        const std::string full_path = PHOTO_DIR + rc.photo_path;
-        FILE* photo_file = fopen(full_path.c_str(), "rb");
-        if (photo_file == nullptr) {
-            fprintf(stderr, "[get_my_data] Error opening profile picture (%s): %s\n", full_path.c_str(), strerror(errno));
-            res.add("Photo", ""); 
-            return;
-        }
-
-        static constexpr size_t CHUNK = 1024 * 1024;
         std::string photo;
-        size_t n = 0;
-        do {
-            const size_t old_size = photo.size();
-            photo.resize(old_size + CHUNK);
-            n = fread(&photo[old_size], 1, CHUNK, photo_file);
-            photo.resize(old_size + n);
-        } while (n == CHUNK);
-
-        const bool read_failed = ferror(photo_file);
-        fclose(photo_file);
-        if (read_failed) {
-            fprintf(stderr, "[get_my_data] Error reading profile picture (%s)\n", full_path.c_str());
+        if (!read_photo(rc.photo_path, photo))
             res.set_status(protocol::Status::OK, "Error reading profile picture");
-            photo.clear();
-        }
 
         res.add("Photo", photo);
     }
@@ -274,50 +294,104 @@ namespace UserHandlers {
         res.set_status(protocol::Status::OK);
     }
 
+    // Users = username \x1F nume \x1F relație(0/1) \x1F poză(Base64) \x1E username \x1F ...
+    void search_users(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        const std::string_view text = req.get("Query");
+        if (!Validation::is_valid_text(text, 128)) {
+            res.set_status(protocol::Status::BAD_REQUEST, "Invalid search query");
+            return;
+        }
+
+        std::vector<user_match> matches;
+        const protocol::Status rc = queries::search_users_query(
+            DB::conn(), queries::parse_uid(req.get("User-ID")), text, matches
+        );
+        if (rc != protocol::Status::OK) {
+            res.set_status(rc);
+            return;
+        }
+
+        std::string users, photo;
+        for (const user_match& m : matches) {
+            if (!users.empty()) users.push_back('\x1E');
+            users.append(m.username);
+            users.push_back('\x1F');
+            users.append(m.name);
+            users.push_back('\x1F');
+            users.push_back(m.related ? '1' : '0');
+            users.push_back('\x1F');
+
+            read_photo(m.photo_path, photo);
+            if (users.size() + photo.size() / 3 * 4 + 4096 < protocol::MAX_PACKET_SIZE_WITH_IMG)
+                users.append(to_base64(photo));
+            //photo size = 4/3 din cauza comprimarii base64
+        }
+
+        res.set_status(protocol::Status::OK);
+        res.add("Query", text);   // clientul recunoaște după el răspunsurile întârziate
+        res.add("Users", users);
+    }
+
 }
 
 namespace FriendsHandlers {
-    static bool validate_friend_target(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
-        std::string_view target = req.get("Target-Username");
-        if (!Validation::is_valid_username(target)) {
-            res.set_status(protocol::Status::BAD_REQUEST, "Invalid target username");
-            return false;
-        }
-        if (target == req.get("Username")) {
-            res.set_status(protocol::Status::BAD_REQUEST, "Cannot perform friend action on yourself");
-            return false;
-        }
-        return true;
-    }
-
     void add_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
-        if (!validate_friend_target(req, res)) return;
+        std::string_view target_username = req.get("Target-Username");
+            if (!Validation::is_valid_username(target_username)) {
+            res.set_status(protocol::Status::BAD_REQUEST, "Invalid target username");
+            return;
+        }
 
-        // TODO (SQLite): verifică existența Target-Username (NOT_FOUND),
-        // lipsa unei relații/cereri existente (CONFLICT) și inserează cererea pending.
-        res.set_status(protocol::Status::CREATED);
+        sqlite3* db = DB::conn();
+        protocol::Status rc = queries::send_friend_request(
+            db, 
+            queries::parse_uid(req.get("User-ID")), target_username
+        );
+        res.add("Target-Username", target_username);   // clientul știe astfel la cine se referă răspunsul
+        switch (rc) {
+            case protocol::Status::NOT_FOUND:   res.set_status(rc, "User not found"); break;
+            case protocol::Status::BAD_REQUEST: res.set_status(rc, "Can't add yourself as a friend"); break;
+            case protocol::Status::CONFLICT:    res.set_status(rc, "Already friends or request pending"); break;
+            default:                            res.set_status(rc);
+        }
     }
 
     void remove_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
-        if (!validate_friend_target(req, res)) return;
-
-        // TODO (SQLite): șterge relația de prietenie activă dintre Username și Target-Username.
-        res.set_status(protocol::Status::OK);
+        sqlite3* db = DB::conn();
+        protocol::Status rc = queries::delete_friend_query(
+            db,
+            queries::parse_uid(req.get("User-ID")), queries::parse_uid(req.get("Target-UID"))
+        );
+        switch (rc) {
+            case protocol::Status::NOT_FOUND:   res.set_status(rc, "Not friends with this user"); break;
+            case protocol::Status::BAD_REQUEST: res.set_status(rc, "Invalid Target-UID"); break;
+            default:                            res.set_status(rc);
+        }
     }
 
-    void accept_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
-        if (!validate_friend_target(req, res)) return;
+    void answer_friend_request(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        std::string_view action = req.get("Action");
+        if (action != "0" && action != "1") {   // 0 - respins, 1 - acceptat
+            res.set_status(protocol::Status::BAD_REQUEST, "Invalid Action field");
+            return;
+        }
 
-        // TODO (SQLite): verifică existența unei cereri pending de la Target-Username către Username
-        // și marcheaz-o ca accepted.
-        res.set_status(protocol::Status::OK);
-    }
+        sqlite3* db = DB::conn();
+        protocol::Status rc = queries::answer_friend_request_query(
+            db, 
+            queries::parse_uid(req.get("User-ID")), queries::parse_uid(req.get("Target-UID")),
+            action == "1"
+        );
+        if (rc == protocol::Status::NOT_FOUND) {
+            res.set_status(protocol::Status::NOT_FOUND, "No such friend request");
+            return;
+        }
+        if (rc == protocol::Status::BAD_REQUEST) {
+            res.set_status(rc, "Invalid Target-UID");
+            return;
+        }
 
-    void delete_request(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
-        if (!validate_friend_target(req, res)) return;
-
-        // TODO (SQLite): șterge cererea pending dintre cei doi utilizatori.
-        res.set_status(protocol::Status::OK);
+        res.set_status(rc);
     }
 
 }

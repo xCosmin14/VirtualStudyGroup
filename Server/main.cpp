@@ -17,6 +17,7 @@
 #include <ctime>
 #include <fcntl.h>
 #include <filesystem>
+#include <malloc.h>
 #include <new>
 #include <pthread.h>
 #include <queue>
@@ -60,12 +61,12 @@ static const std::unordered_map<std::string_view, ActionEntry> action_map = {
     {"REGISTER",         {&UserHandlers::register_user,    false, false}},
     {"GET_MY_DATA",      {&UserHandlers::get_my_data,      true,  false}},
     {"CHANGE_USER_DATA", {&UserHandlers::change_user_data, true,  true}},
+    {"SEARCH_USERS",     {&UserHandlers::search_users,     true,  false}},
 
 
     {"ADD_FRIEND",            {&FriendsHandlers::add_friend,            true, false}},
     {"REMOVE_FRIEND",         {&FriendsHandlers::remove_friend,         true, false}},
-    {"ACCEPT_FRIEND",         {&FriendsHandlers::accept_friend,         true, false}},
-    {"DELETE_FRIEND_REQUEST", {&FriendsHandlers::delete_request, true, false}},
+    {"ANSWER_FRIEND_REQUEST", {&FriendsHandlers::answer_friend_request, true, false}},
 
 
     {"GET_GROUPS",          {&AuxChatHandlers::get_groups,          true, false}},
@@ -260,9 +261,6 @@ static void accept_ready(int server_fd, int ep) {
             continue;
         }
 
-        char client_ip[INET_ADDRSTRLEN] = "0.0.0.0";
-        inet_ntop(AF_INET, &client.sin_addr, client_ip, sizeof(client_ip));
-
         Conn* c = new (std::nothrow) Conn();
         if (c == nullptr) {
             close(client_socket);
@@ -396,6 +394,10 @@ SocketUtils::server_descriptor create_aux_server() {
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
+
+    // Păstrăm memoria eliberată de poze pentru cererile următoare, în loc s-o dăm înapoi sistemului
+    mallopt(M_MMAP_THRESHOLD, 4 * 1024 * 1024);
+    mallopt(M_TRIM_THRESHOLD, 8 * 1024 * 1024);
 
     if (!DB::init()) {
         fprintf(stderr, "Database initialization failed\n");

@@ -11,7 +11,7 @@
 
 enum RequestId {
     REQ_REGISTER = 1, REQ_LOGIN, REQ_LOGIN_CHECK, REQ_LOGOUT,
-    REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA
+    REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA, REQ_SEARCH_USERS, REQ_ADD_FRIEND
 };
 
 class SocketSender : public QObject {
@@ -63,4 +63,6 @@ class NetworkClient : public QObject {
         void chatPacketReceived(const QByteArray &payload);
         void getMyDataResponse(uint16_t statusCode, const QString name, const QString username, const QByteArray &photo);
         void changeUserDataResponse(uint16_t statusCode);
+        void searchUsersResponse(uint16_t statusCode, const QByteArray &query, const QByteArray &users);
+        void addFriendResponse(uint16_t statusCode, const QString &targetUsername);
 };

@@ -8,7 +8,6 @@
 #include <QBuffer>
 #include <QImageReader>
 
-// Aceleași reguli ca la Register, altfel utilizatorul nu s-ar mai putea loga cu datele noi
 static const QRegularExpression reUsername("[^a-zA-Z0-9]");
 static const QRegularExpression reName("[^\\p{L} ]");
 static const QRegularExpression rePassword("[^a-zA-Z0-9!@#$%^&*|]");

@@ -8,11 +8,11 @@ namespace UserHandlers {
     void logout(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
     void get_my_data(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
     void change_user_data(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
+    void search_users(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
 }
 
 namespace FriendsHandlers {
     void add_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
+    void answer_friend_request(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
     void remove_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
-    void accept_friend(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
-    void delete_request(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
 }
