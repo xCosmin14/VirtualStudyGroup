@@ -1,8 +1,7 @@
 #include "search.h"
 #include "../auth/login.h"
 
-#include <QJsonObject>
-#include <QtEndian>
+#include <QVariantMap>
 
 void Search::setResults(const QVariantList &users, const QString &message) {
     m_users = users;
@@ -75,40 +74,11 @@ void Search::searchUsers(const QString &text) {
         return setResults({}, tr("Niciun utilizator găsit."));
     }
 
-    sendRequest("[SEARCH_USERS]\r\n", REQ_SEARCH_USERS, "Query", m_query.toUtf8());
+    sendAuthRequest(m_net, "SEARCH_USERS", REQ_SEARCH_USERS, {{"Query", m_query.toUtf8()}});
 }
 
 void Search::addFriend(const QString &username) {
     if (m_net == nullptr) return;
-    if (sendRequest("[ADD_FRIEND]\r\n", REQ_ADD_FRIEND, "Target-Username", username.toUtf8()))
+    if (sendAuthRequest(m_net, "ADD_FRIEND", REQ_ADD_FRIEND, {{"Target-Username", username.toUtf8()}}))
         setFriendRequest(username, 0);
-}
-
-bool Search::sendRequest(const QByteArray &action, RequestId id, const QByteArray &key, const QByteArray &value) {
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (uid.isEmpty() || token.isEmpty()) return false;
-
-    QByteArray body;
-    body.reserve(256);
-    body.append(action);
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   QByteArray::number(id));
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-    appendField(body, key,            value);
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
-    return true;
 }

@@ -7,11 +7,17 @@
 #include <QString>
 #include <QByteArray>
 #include <QJsonObject>
+#include <QList>
 #include <cstdint>
+#include <utility>
 
 // Folosite și de Settings
 void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value);
 QJsonObject readSessionObject();
+
+// Cerere către API cu datele sesiunii. false = nu există sesiune salvată
+using RequestFields = QList<std::pair<QByteArray, QByteArray>>;
+bool sendAuthRequest(NetworkClient *net, const QByteArray &action, RequestId id, const RequestFields &fields, bool quiet = false);
 
 class Login : public QObject {
     Q_OBJECT

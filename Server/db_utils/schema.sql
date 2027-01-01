@@ -208,6 +208,23 @@ CREATE TRIGGER trg_memberships_leave AFTER DELETE ON Memberships BEGIN
 END;
 
 -- ---------------------------------------------------------------------
+-- Notificari
+-- ---------------------------------------------------------------------
+CREATE TABLE Notifications (
+    notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid         INTEGER NOT NULL REFERENCES Users(uid) ON DELETE CASCADE,   -- cine o primeste
+    actor_uid   INTEGER NOT NULL REFERENCES Users(uid) ON DELETE CASCADE,   -- cine a provocat-o = Target-UID
+    type        INTEGER NOT NULL,                                           -- NotificationType din queries.h
+    request_id  INTEGER REFERENCES Friend_Requests(request_id) ON DELETE CASCADE,
+    group_id    INTEGER REFERENCES Study_Groups(group_id)      ON DELETE CASCADE,
+    details     TEXT    NOT NULL DEFAULT '',                                -- titlul taskului, numele fisierului
+    created_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+) STRICT;
+
+CREATE INDEX idx_notifications_uid     ON Notifications(uid, notification_id);
+CREATE INDEX idx_notifications_request ON Notifications(request_id) WHERE request_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------
 PRAGMA user_version = 1;
 COMMIT;
 

@@ -21,8 +21,16 @@ struct user_match {
     bool related;   // prieteni sau cerere în așteptare, în orice sens
 };
 
+struct notification {
+    std::string fields;       // câmpurile text, deja separate de \x1F
+    std::string photo_path;   // poza grupului, dacă notificarea ține de un grup, altfel a autorului
+    bool from_group;
+};
+
+enum NotificationType { NOTIF_FRIEND_REQUEST = 1, NOTIF_FRIEND_ACCEPTED };
+
 namespace queries {
-    int64_t parse_uid(std::string_view uid);   // 0 = invalid
+    int64_t parse_uid(std::string_view uid); 
 
     protocol::Status register_query(sqlite3* db, int64_t* uid, std::string_view username, std::string_view display_name, std::string_view password);
     protocol::Status login_query(sqlite3* db, std::string_view username, std::string_view password, int64_t* out_uid);
@@ -41,4 +49,7 @@ namespace queries {
     protocol::Status send_friend_request(sqlite3* db, int64_t uid, std::string_view target_username);
     protocol::Status answer_friend_request_query(sqlite3* db, int64_t uid, int64_t target_uid, bool action); //false - respins, true - acceptat
     protocol::Status delete_friend_query(sqlite3* db, int64_t uid, int64_t target_uid);
+    protocol::Status dismiss_notification_query(sqlite3* db, int64_t uid, int64_t notification_id);
+    protocol::Status dismiss_all_notifications_query(sqlite3* db, int64_t uid, int64_t max_notification_id);
+    protocol::Status get_notifications_query(sqlite3* db, int64_t uid, int64_t after_id, std::vector<notification>& out);
 }

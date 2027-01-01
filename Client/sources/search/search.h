@@ -22,7 +22,6 @@ class Search : public QObject {
 
         void setResults(const QVariantList &users, const QString &message);
         void setFriendRequest(const QString &username, int status);
-        bool sendRequest(const QByteArray &action, RequestId id, const QByteArray &key, const QByteArray &value);
 
     public:
         explicit Search(NetworkClient *net, QObject *parent = nullptr);

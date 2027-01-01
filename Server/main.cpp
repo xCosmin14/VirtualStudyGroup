@@ -67,8 +67,10 @@ static const std::unordered_map<std::string_view, ActionEntry> action_map = {
     {"ADD_FRIEND",            {&FriendsHandlers::add_friend,            true, false}},
     {"REMOVE_FRIEND",         {&FriendsHandlers::remove_friend,         true, false}},
     {"ANSWER_FRIEND_REQUEST", {&FriendsHandlers::answer_friend_request, true, false}},
-
-
+    {"DISMISS_NOTIFICATION",  {&FriendsHandlers::dismiss_notification,  true, false}},
+    {"DISMISS_ALL_NOTIFICATIONS", {&FriendsHandlers::dismiss_all_notifications, true, false}},
+    {"GET_NOTIFICATIONS", {&FriendsHandlers::get_notifications, true, false}},
+    
     {"GET_GROUPS",          {&AuxChatHandlers::get_groups,          true, false}},
     {"CREATE_GROUP",        {&AuxChatHandlers::create_group,        true, true}},
     {"DELETE_GROUP",        {&AuxChatHandlers::delete_group,        true, false}},
@@ -405,8 +407,10 @@ int main(int argc, char* argv[]) {
     }
 
     std::error_code ec;
-    std::filesystem::create_directories("user_files/profile_photos", ec);
-    if (ec) fprintf(stderr, "Cannot create user_files/profile_photos: %s\n", ec.message().c_str());
+    std::filesystem::create_directories("files/profile_photos/users", ec);
+    if (ec) fprintf(stderr, "Cannot create files/profile_photos/users: %s\n", ec.message().c_str());
+    std::filesystem::create_directories("files/profile_photos/groups", ec);
+    if (ec) fprintf(stderr, "Cannot create files/profile_photos/groups: %s\n", ec.message().c_str());
 
     if (create_api_server().socket_descriptor < 0) {
         fprintf(stderr, "[main::create_api_server] API Server failed to start\n");

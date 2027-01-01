@@ -1,4 +1,3 @@
-#include <memory>
 #include <unistd.h>
 
 #include "accounts.h"
@@ -6,7 +5,8 @@
 #include "../db_utils/queries.h"
 #include "../db_utils/db_utils.h"
 
-static const std::string PHOTO_DIR = "user_files/profile_photos/";
+static const std::string PHOTO_DIR = "files/profile_photos/users/";
+static const std::string GROUP_PHOTO_DIR = "files/profile_photos/groups/";
 
 static std::string save_temp_photo(std::string_view photo) {
     std::string tmp = PHOTO_DIR + "tmp_XXXXXX";
@@ -19,7 +19,7 @@ static std::string save_temp_photo(std::string_view photo) {
     }
 
     const bool written = fwrite(photo.data(), 1, photo.size(), f) == photo.size();
-    if (fclose(f) != 0 || !written) {   // ex. disc plin
+    if (fclose(f) != 0 || !written) { 
         fprintf(stderr, "[save_temp_photo] Write failed: %s\n", strerror(errno));
         unlink(tmp.c_str());
         return "";
@@ -28,11 +28,11 @@ static std::string save_temp_photo(std::string_view photo) {
 }
 
 // false doar la eroare de citire. Fișier lipsă = fără poză.
-static bool read_photo(const std::string& photo_path, std::string& photo) {
+static bool read_photo(const std::string& photo_path, std::string& photo, const std::string& dir = PHOTO_DIR) {
     photo.clear();
     if (photo_path.empty()) return true;
 
-    const std::string full_path = PHOTO_DIR + photo_path;
+    const std::string full_path = dir + photo_path;
     FILE* photo_file = fopen(full_path.c_str(), "rb");
     if (photo_file == nullptr) {
         fprintf(stderr, "[read_photo] Error opening profile picture (%s): %s\n", full_path.c_str(), strerror(errno));
@@ -394,4 +394,78 @@ namespace FriendsHandlers {
         res.set_status(rc);
     }
 
+
+    void dismiss_notification(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        int64_t uid = queries::parse_uid(req.get("User-ID"));
+        if (uid <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        int64_t notif_id = queries::parse_uid(req.get("Notification-ID"));
+        if (notif_id <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        sqlite3* db = DB::conn();
+        protocol::Status rc = queries::dismiss_notification_query(db, uid, notif_id);
+
+        if (rc == protocol::Status::NOT_FOUND || rc == protocol::Status::BAD_REQUEST) {
+            res.set_status(rc, "No such notification exists");
+            return;
+        }
+
+        res.set_status(rc);
+    }
+
+    void dismiss_all_notifications(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        int64_t uid = queries::parse_uid(req.get("User-ID"));
+        if (uid <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        int64_t max_notif_id = queries::parse_uid(req.get("Last-Notification-ID"));
+        if (max_notif_id <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        sqlite3* db = DB::conn();
+        protocol::Status rc = queries::dismiss_all_notifications_query(db, uid, max_notif_id);
+        res.set_status(rc);
+    }
+
+    void get_notifications(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        int64_t uid = queries::parse_uid(req.get("User-ID"));
+        if (uid <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        sqlite3* db = DB::conn();
+        std::vector<notification> list;
+        protocol::Status rc = queries::get_notifications_query(db, uid, queries::parse_uid(req.get("After-ID")), list);
+        res.set_status(rc);
+        if (rc != protocol::Status::OK) return;
+
+        // Textele intră mereu; pozele doar cât mai e loc în pachet
+        size_t total = 4096;
+        for (const notification& n : list) total += n.fields.size() + 2;
+
+        std::string out, photo;
+        for (const notification& n : list) {
+            if (!out.empty()) out.push_back('\n');
+            out.append(n.fields);
+            out.push_back('\x1F');
+
+            read_photo(n.photo_path, photo, n.from_group ? GROUP_PHOTO_DIR : PHOTO_DIR);
+            const size_t encoded = (photo.size() + 2) / 3 * 4;   // base64
+            if (total + encoded > protocol::MAX_PACKET_SIZE_WITH_IMG) continue;
+            total += encoded;
+            out.append(to_base64(photo));
+        }
+        res.add("Notifications", out);
+    }
 }

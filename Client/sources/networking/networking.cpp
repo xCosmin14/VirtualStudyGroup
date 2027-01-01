@@ -108,10 +108,10 @@ void SocketSender::doSend(int fd, const QByteArray &packet) {
     }
 }
 
-void SocketSender::doSendRequest(const QString &address, uint16_t port, const QByteArray &packet) {
+void SocketSender::doSendRequest(const QString &address, uint16_t port, const QByteArray &packet, bool quiet) {
     int fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1) {
-        emit errorOccurred(QString::fromUtf8(std::strerror(errno)));
+        if (!quiet) emit errorOccurred(QString::fromUtf8(std::strerror(errno)));
         return;
     }
 
@@ -121,21 +121,21 @@ void SocketSender::doSendRequest(const QString &address, uint16_t port, const QB
 
     if (::inet_pton(AF_INET, address.toUtf8().constData(), &server.sin_addr) <= 0) {
         ::close(fd);
-        emit errorOccurred(QStringLiteral("Adresă IP invalidă."));
+        if (!quiet) emit errorOccurred(QStringLiteral("Adresă IP invalidă."));
         return;
     }
 
     if (::connect(fd, reinterpret_cast<sockaddr *>(&server), sizeof(server)) == -1) {
         QString err = QString::fromUtf8(std::strerror(errno));
         ::close(fd);
-        emit errorOccurred(err);
+        if (!quiet) emit errorOccurred(err);
         return;
     }
 
     if (!writeAll(fd, packet.constData(), static_cast<size_t>(packet.size()))) {
         QString err = QString::fromUtf8(std::strerror(errno));
         ::close(fd);
-        emit errorOccurred(err);
+        if (!quiet) emit errorOccurred(err);
         return;
     }
 
@@ -199,9 +199,9 @@ void NetworkClient::sendPacket(const QByteArray &packet) {
     }, Qt::QueuedConnection);
 }
 
-void NetworkClient::sendApiRequest(const QString &ip, uint16_t port, const QByteArray &packet) {
-    QMetaObject::invokeMethod(m_sender, [this, ip, port, packet]() {
-        m_sender->doSendRequest(ip, port, packet);
+void NetworkClient::sendApiRequest(const QString &ip, uint16_t port, const QByteArray &packet, bool quiet) {
+    QMetaObject::invokeMethod(m_sender, [this, ip, port, packet, quiet]() {
+        m_sender->doSendRequest(ip, port, packet, quiet);
     }, Qt::QueuedConnection);
 }
 
@@ -255,6 +255,12 @@ void NetworkClient::receiveLoop(int fd) {
                 break;
             case REQ_ADD_FRIEND:
                 emit addFriendResponse(status, QString::fromUtf8(extractField(response, "Target-Username")));
+                break;
+            case REQ_GET_NOTIFICATIONS:
+                emit notificationsResponse(status, extractField(response, "Notifications"));
+                break;
+            case REQ_NOTIFICATION_ACTION:
+                emit notificationActionResponse(status);
                 break;
             default:
                 break;

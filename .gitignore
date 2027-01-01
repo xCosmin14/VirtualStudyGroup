@@ -60,7 +60,7 @@ compile_commands.json
 *.db-wal
 *.db-shm
 Server/api_server
-Server/user_files/
+Server/files/
 
 # Scris de mână, nu generat de qmake
 !Server/Makefile

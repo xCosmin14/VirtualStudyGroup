@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
-import QtQuick.Effects
 import QtQuick.Dialogs
 import Client
 
@@ -91,23 +90,6 @@ Item {
     }
 
     ListModel {
-        id: notificationsModel
-
-        ListElement {
-            title: "Ana Ionescu ți-a răspuns în Bac la matematică"
-            meta: "Acum 5 min"
-        }
-        ListElement {
-            title: "Ioana a încărcat Schema_eseu_sub3.pdf"
-            meta: "Acum 24 min"
-        }
-        ListElement {
-            title: "Deadline mâine: Simulare BAC — Subiectul III"
-            meta: "Acum 1 oră"
-        }
-    }
-
-    ListModel {
         id: friendsModel
 
         ListElement {
@@ -127,71 +109,10 @@ Item {
         }
     }
 
-    // --- Avatar circular reutilizabil cu contur cyan ---
-    component CircularAvatar: Item {
-        id: avatarRoot
-        property string source: ""
-        property string fallbackText: "VP"
-        property bool showRing: false
-
-        width: 48
-        height: 48
-
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.18)
-            visible: avatarImg.status !== Image.Ready
-
-            Text {
-                anchors.centerIn: parent
-                text: avatarRoot.fallbackText
-                font.family: Theme.fontFamily
-                font.weight: 400
-                font.pixelSize: avatarRoot.width * 0.34
-                color: Theme.focusColor
-            }
-        }
-
-        Image {
-            id: avatarImg
-            anchors.fill: parent
-            source: avatarRoot.source
-            fillMode: Image.PreserveAspectCrop
-            visible: false
-        }
-
-        Rectangle {
-            id: avatarMask
-            anchors.fill: parent
-            radius: width / 2
-            visible: false
-            layer.enabled: true
-            layer.smooth: true
-        }
-
-        MultiEffect {
-            anchors.fill: parent
-            source: avatarImg
-            maskEnabled: true
-            maskSource: avatarMask
-            visible: avatarImg.status === Image.Ready
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: "transparent"
-            border.width: avatarRoot.showRing ? 2 : 0
-            border.color: Theme.accentCyan
-            visible: avatarRoot.showRing
-        }
-    }
-
     // --- Iconițe vectoriale (Canvas) adaptate automat la Theme ---
     component VectorIcon: Canvas {
         id: iconCanvas
-        property string kind: "settings" // "chat" | "settings" | "moon" | "sun" | "bell" | "search" | "check" | "camera"
+        property string kind: "settings" // "chat" | "settings" | "moon" | "sun" | "bell" | "search" | "camera"
         property color iconColor: Theme.text
         property real strokeWidth: 2.0
 
@@ -283,12 +204,6 @@ Item {
                 ctx.beginPath()
                 ctx.moveTo(w * 0.65, h * 0.65)
                 ctx.lineTo(w * 0.84, h * 0.84)
-                ctx.stroke()
-            } else if (kind === "check") {
-                ctx.beginPath()
-                ctx.moveTo(w * 0.22, h * 0.52)
-                ctx.lineTo(w * 0.42, h * 0.72)
-                ctx.lineTo(w * 0.78, h * 0.30)
                 ctx.stroke()
             } else if (kind === "camera") {
                 ctx.beginPath()
@@ -503,7 +418,7 @@ Item {
 
                         // Indicator discret dacă există notificări neconfirmate
                         Rectangle {
-                            visible: notificationsModel.count > 0 && !root.notificationsOpen
+                            visible: AppState.notifications.length > 0 && !root.notificationsOpen
                             width: 8
                             height: 8
                             radius: 4
@@ -1270,158 +1185,14 @@ Item {
     // =========================================================================
     // 3. MENIU NOTIFICĂRI (pornește exact de la linia separatoare de sub header)
     // =========================================================================
-    MouseArea {
+    NotificationsPopup {
         anchors.fill: parent
-        z: 99
-        visible: root.notificationsOpen
-        onClicked: root.notificationsOpen = false
-    }
-
-    Rectangle {
-        id: notificationsPopup
         z: 100
         visible: root.notificationsOpen
-        x: root.isMobile ? Theme.space16 : (navBar.width + Theme.space8)
-        y: searchHeader.mapToItem(root, 0, searchHeader.height).y
-        width: root.isMobile ? (root.width - Theme.space32) : Math.min(380, root.width - navBar.width - Theme.space32)
-        height: notifPopupCol.implicitHeight + Theme.space16 * 2
-        radius: Theme.space12
-        color: Theme.bg
-        border.width: 1
-        border.color: root.cardBorderColor
-
-        // Strat de nuanță peste fundalul opac
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: root.surfaceTintCard
-        }
-
-        ColumnLayout {
-            id: notifPopupCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.space16
-            spacing: Theme.space12
-
-            RowLayout {
-                Layout.fillWidth: true
-
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("Notificări")
-                    font.family: Theme.fontFamily
-                    font.weight: Font.DemiBold
-                    font.pixelSize: Theme.fsBase
-                    color: Theme.text
-                }
-
-                Text {
-                    visible: notificationsModel.count > 0
-                    text: qsTr("Confirmă tot")
-                    font.family: Theme.fontFamily
-                    font.weight: Font.Medium
-                    font.pixelSize: Theme.fsMin
-                    color: Theme.focusColor
-
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: notificationsModel.clear() }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: root.rowDividerColor
-            }
-
-            Text {
-                visible: notificationsModel.count === 0
-                Layout.fillWidth: true
-                Layout.topMargin: Theme.space8
-                Layout.bottomMargin: Theme.space8
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Nu ai notificări noi.")
-                font.family: Theme.fontFamily
-                font.weight: Font.Normal
-                font.pixelSize: Theme.fsSmall
-                color: Theme.text
-                opacity: 0.65
-            }
-
-            Repeater {
-                model: notificationsModel
-
-                delegate: Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: notifRow.implicitHeight + Theme.space8 * 2
-                    radius: Theme.space8
-                    color: notifItemHover.hovered
-                           ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.04)
-                           : "transparent"
-
-                    HoverHandler { id: notifItemHover }
-
-                    RowLayout {
-                        id: notifRow
-                        anchors.fill: parent
-                        anchors.margins: Theme.space8
-                        spacing: Theme.space12
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: model.title
-                                font.family: Theme.fontFamily
-                                font.weight: Font.Medium
-                                font.pixelSize: Theme.fsSmall
-                                color: Theme.text
-                                wrapMode: Text.WordWrap
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: model.meta
-                                font.family: Theme.fontFamily
-                                font.weight: Font.Normal
-                                font.pixelSize: Theme.fsMin
-                                color: Theme.text
-                                opacity: 0.58
-                            }
-                        }
-
-                        // Bifă în dreapta fiecărei notificări
-                        Rectangle {
-                            width: 32
-                            height: 32
-                            radius: Theme.space8
-                            color: checkHover.hovered
-                                   ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.18)
-                                   : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
-
-                            VectorIcon {
-                                anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                kind: "check"
-                                iconColor: checkHover.hovered ? Theme.accentCyan : Theme.text
-                            }
-
-                            HoverHandler {
-                                id: checkHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
-                            TapHandler {
-                                onTapped: notificationsModel.remove(index)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        panelX: root.isMobile ? Theme.space16 : (navBar.width + Theme.space8)
+        panelY: root.notificationsOpen ? searchHeader.mapToItem(root, 0, searchHeader.height).y : 0   // recalculat la deschidere, după layout
+        panelWidth: root.isMobile ? (root.width - Theme.space32) : Math.min(380, root.width - navBar.width - Theme.space32)
+        borderColor: root.cardBorderColor
+        onCloseRequested: root.notificationsOpen = false
     }
 }

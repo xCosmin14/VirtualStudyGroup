@@ -32,6 +32,7 @@ qt_add_qml_module(appClient
         components/auth/Login.qml components/auth/Register.qml
         components/Chats.qml
         components/Settings.qml
+        components/NotificationsPopup.qml components/CircularAvatar.qml
 
     SOURCES
         sources/pagemgr/pagemgr.h sources/pagemgr/pagemgr.cpp
@@ -41,15 +42,16 @@ qt_add_qml_module(appClient
         sources/auth/auth_errors.h
         sources/settings/settings.cpp sources/settings/settings.h
         sources/search/search.cpp sources/search/search.h
+        sources/state/appstate.cpp sources/state/appstate.h
+        sources/networking/networking.cpp sources/networking/networking.h
 
     RESOURCES
         assets/icons/Notification.svg assets/icons/Search.svg assets/icons/Seen.svg
-        assets/icons/AddFriend.svg
+        assets/icons/AddFriend.svg assets/icons/AddButton.svg
         assets/images/FormBackground.jpg assets/images/FormLeftImg.png
         assets/images/Hamster1.jpg assets/images/Hamster2.jpg assets/images/Hamster3.jpg
         assets/images/LearningTogether.png
         assets/images/LoginIllustration.png
-        SOURCES sources/networking/networking.cpp sources/networking/networking.h
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

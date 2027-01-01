@@ -33,11 +33,13 @@ ApplicationWindow {
             mainRoot.isLogged = true
             PageMgr.setCurrentPath("/chats")
             SettingsForm.getMyData()
+            AppState.start()
         }
     }
     Connections {
         target: LoginForm
         function onLogoutSuccess() {
+            AppState.stop()
             mainRoot.isLogged = false
             PageMgr.setCurrentPath("/login")
         }

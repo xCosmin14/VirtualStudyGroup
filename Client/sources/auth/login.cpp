@@ -118,6 +118,35 @@ QJsonObject readSessionObject() {
     return doc.object();
 }
 
+bool sendAuthRequest(NetworkClient *net, const QByteArray &action, RequestId id, const RequestFields &fields, bool quiet) {
+    const QJsonObject obj  = readSessionObject();
+    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
+    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
+    if (net == nullptr || uid.isEmpty() || token.isEmpty()) return false;
+
+    QByteArray body;
+    body.reserve(256);
+    body.append("[" + action + "]\r\n");
+    appendField(body, "Version",      "1");
+    appendField(body, "Request-ID",   QByteArray::number(id));
+    appendField(body, "Logged",       "1");
+    appendField(body, "User-ID",      uid);
+    appendField(body, "Device-Token", token);
+    for (const auto &[key, value] : fields) appendField(body, key, value);
+
+    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
+
+    QByteArray packet;
+    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
+    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
+    packet.append(body);
+    body.fill('\0');
+
+    net->sendApiRequest("127.0.0.1", 6767, packet, quiet);
+    packet.fill('\0');
+    return true;
+}
+
 static bool writeSessionObject(const QJsonObject &obj) {
     const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (dirPath.isEmpty() || !QDir().mkpath(dirPath)) return false;

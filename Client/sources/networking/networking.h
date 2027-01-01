@@ -11,7 +11,8 @@
 
 enum RequestId {
     REQ_REGISTER = 1, REQ_LOGIN, REQ_LOGIN_CHECK, REQ_LOGOUT,
-    REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA, REQ_SEARCH_USERS, REQ_ADD_FRIEND
+    REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA, REQ_SEARCH_USERS,
+    REQ_ADD_FRIEND, REQ_GET_NOTIFICATIONS, REQ_NOTIFICATION_ACTION
 };
 
 class SocketSender : public QObject {
@@ -23,7 +24,7 @@ class SocketSender : public QObject {
     public slots:
         void doConnect(const QString &address, uint16_t port);
         void doSend(int fd, const QByteArray &packet);
-        void doSendRequest(const QString &address, uint16_t port, const QByteArray &packet);
+        void doSendRequest(const QString &address, uint16_t port, const QByteArray &packet, bool quiet);
 
     signals:
         void connected(int fd);
@@ -49,7 +50,8 @@ class NetworkClient : public QObject {
         void connectToServer(const QString &ip, uint16_t port);
         void sendPacket(const QByteArray &packet);
         bool isConnected() const { return m_sd.load() != -1; }
-        void sendApiRequest(const QString &ip, uint16_t port, const QByteArray &packet);
+        // quiet = fără socketError, pentru cererile recurente
+        void sendApiRequest(const QString &ip, uint16_t port, const QByteArray &packet, bool quiet = false);
 
     signals:
         void connected();
@@ -65,4 +67,6 @@ class NetworkClient : public QObject {
         void changeUserDataResponse(uint16_t statusCode);
         void searchUsersResponse(uint16_t statusCode, const QByteArray &query, const QByteArray &users);
         void addFriendResponse(uint16_t statusCode, const QString &targetUsername);
+        void notificationsResponse(uint16_t statusCode, const QByteArray &notifications);
+        void notificationActionResponse(uint16_t statusCode);
 };
