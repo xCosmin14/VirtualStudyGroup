@@ -1,9 +1,9 @@
 #include "settings.h"
-#include "../auth/login.h"
+#include "../auth/auth_errors.h"
+#include "../state/appstate.h"
 
-#include <QJsonObject>
 #include <QRegularExpression>
-#include <QtEndian>
+#include <QVariantMap>
 
 #include <QBuffer>
 #include <QImageReader>
@@ -48,38 +48,43 @@ Settings::Settings(NetworkClient *net, QObject *parent) : QObject(parent), m_net
         }
     );
 
+    QObject::connect(
+        m_net, &NetworkClient::friendsResponse, this,
+        [this](uint16_t status, const QByteArray &data) {
+            if (status == 401) return setErrorMessage(tr("Sesiunea a expirat. Conectează-te din nou."));
+            if (status != 200) return setErrorMessage(tr("Eroare server (cod %1).").arg(status));
+
+            m_friends.clear();
+            for (const QByteArray &row : data.split('\n')) {
+                // uid, username, nume, poză
+                const QList<QByteArray> parts = row.split('\x1F');
+                if (parts.size() != 4) continue;   // răspuns gol = niciun prieten
+
+                m_friends.append(QVariantMap{
+                    {"uid",      QString::fromUtf8(parts[0])},
+                    {"username", QString::fromUtf8(parts[1])},
+                    {"name",     QString::fromUtf8(parts[2])},
+                    {"photo",    parts[3].isEmpty() ? QString() : "data:image/png;base64," + QString::fromLatin1(parts[3])}
+                });
+            }
+            emit friendsChanged();
+        }
+    );
+
+    QObject::connect(m_net, &NetworkClient::removeFriendResponse, this, [this](uint16_t status) {
+        // 404 = nu mai erați prieteni, deci lista afișată e veche
+        if (status == 200 || status == 404) get_friends();
+        else if (status == 401) setErrorMessage(tr("Sesiunea a expirat. Conectează-te din nou."));
+        else setErrorMessage(tr("Eroare server (cod %1).").arg(status));
+    });
+
     QObject::connect(m_net, &NetworkClient::socketError, this, [this](const QString &err) {
         setErrorMessage(tr("Eroare conexiune: %1").arg(err));
     });
 }
 
 void Settings::getMyData() {
-    if (m_net == nullptr) return;
-
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (uid.isEmpty() || token.isEmpty()) return;
-
-    QByteArray body;
-    body.reserve(256);
-    body.append("[GET_MY_DATA]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   "5");
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
+    sendAuthRequest(m_net, "GET_MY_DATA", REQ_GET_MY_DATA);
 }
 
 void Settings::changeUserData(const QString &newUsername, const QString &newName,
@@ -104,42 +109,15 @@ void Settings::changeUserData(const QString &newUsername, const QString &newName
     if (e != AuthError::None) return;
     if (!usernameChanged && !nameChanged && !passwordChanged) return;
 
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (uid.isEmpty() || token.isEmpty()) return;
-
-    QByteArray body;
-    body.reserve(256);
-    body.append("[CHANGE_USER_DATA]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   "6");
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-    appendField(body, "New-Username", usernameChanged ? newUsername.toUtf8() : QByteArray());
-    appendField(body, "New-Name",     nameChanged ? name.toUtf8() : QByteArray());
-    appendField(body, "New-Password", newPassword.toUtf8());
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
+    sendAuthRequest(m_net, "CHANGE_USER_DATA", REQ_CHANGE_USER_DATA, {
+        {"New-Username", usernameChanged ? newUsername.toUtf8() : QByteArray()},
+        {"New-Name",     nameChanged ? name.toUtf8() : QByteArray()},
+        {"New-Password", newPassword.toUtf8()}
+    });
 }
 
 void Settings::changePhoto(const QUrl &file) {
     if (m_net == nullptr) return;
-
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (uid.isEmpty() || token.isEmpty()) return;
 
     QImageReader reader(file.toLocalFile());
     reader.setAutoTransform(true);   // pozele de pe telefon pot fi rotite
@@ -156,25 +134,13 @@ void Settings::changePhoto(const QUrl &file) {
     buffer.open(QIODevice::WriteOnly);
     if (!img.save(&buffer, "PNG")) return;
 
-    QByteArray body;
-    body.reserve(256);
-    body.append("[CHANGE_USER_DATA]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   "6");
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-    appendField(body, "Photo", photo);
+    sendAuthRequest(m_net, "CHANGE_USER_DATA", REQ_CHANGE_USER_DATA, {{"Photo", photo}});
+}
 
+void Settings::get_friends() {
+    sendAuthRequest(m_net, "GET_FRIENDS", REQ_GET_FRIENDS);
+}
 
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
+void Settings::remove_friend(const QString &uid) {
+    sendAuthRequest(m_net, "REMOVE_FRIEND", REQ_REMOVE_FRIEND, {{"Target-UID", uid.toUtf8()}});
 }

@@ -62,14 +62,14 @@ static const std::unordered_map<std::string_view, ActionEntry> action_map = {
     {"GET_MY_DATA",      {&UserHandlers::get_my_data,      true,  false}},
     {"CHANGE_USER_DATA", {&UserHandlers::change_user_data, true,  true}},
     {"SEARCH_USERS",     {&UserHandlers::search_users,     true,  false}},
-
-
+    
     {"ADD_FRIEND",            {&FriendsHandlers::add_friend,            true, false}},
     {"REMOVE_FRIEND",         {&FriendsHandlers::remove_friend,         true, false}},
     {"ANSWER_FRIEND_REQUEST", {&FriendsHandlers::answer_friend_request, true, false}},
     {"DISMISS_NOTIFICATION",  {&FriendsHandlers::dismiss_notification,  true, false}},
     {"DISMISS_ALL_NOTIFICATIONS", {&FriendsHandlers::dismiss_all_notifications, true, false}},
     {"GET_NOTIFICATIONS", {&FriendsHandlers::get_notifications, true, false}},
+    {"GET_FRIENDS", {&FriendsHandlers::get_friends, true, false}},
     
     {"GET_GROUPS",          {&AuxChatHandlers::get_groups,          true, false}},
     {"CREATE_GROUP",        {&AuxChatHandlers::create_group,        true, true}},

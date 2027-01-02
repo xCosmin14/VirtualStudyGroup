@@ -40,6 +40,7 @@ ApplicationWindow {
         target: LoginForm
         function onLogoutSuccess() {
             AppState.stop()
+            SettingsForm.friends = []
             mainRoot.isLogged = false
             PageMgr.setCurrentPath("/login")
         }

@@ -1,5 +1,5 @@
 #include "search.h"
-#include "../auth/login.h"
+#include "../state/appstate.h"
 
 #include <QVariantMap>
 

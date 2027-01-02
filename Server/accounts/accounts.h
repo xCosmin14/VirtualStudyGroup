@@ -18,4 +18,5 @@ namespace FriendsHandlers {
     void dismiss_notification(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
     void dismiss_all_notifications(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
     void get_notifications(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
+    void get_friends(const protocol::ParsedPacket& req, protocol::PacketBuilder& res);
 }

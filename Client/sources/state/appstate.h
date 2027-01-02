@@ -2,9 +2,21 @@
 
 #include "../networking/networking.h"
 
+#include <QByteArray>
+#include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
+
+#include <utility>
+
+void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value);
+QJsonObject readSessionObject();
+
+// Cerere către API cu datele sesiunii. false = nu există sesiune salvată
+using RequestFields = QList<std::pair<QByteArray, QByteArray>>;
+bool sendAuthRequest(NetworkClient *net, const QByteArray &action, RequestId id, const RequestFields &fields = {}, bool quiet = false);
 
 // Starea comună paginilor  și cererile recurente
 class AppState : public QObject {
@@ -34,4 +46,5 @@ class AppState : public QObject {
 
     signals:
         void notificationsChanged();
+        void friendsChanged();   // lista de prieteni s-a putut schimba
 };

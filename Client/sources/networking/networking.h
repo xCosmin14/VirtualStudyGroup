@@ -12,7 +12,7 @@
 enum RequestId {
     REQ_REGISTER = 1, REQ_LOGIN, REQ_LOGIN_CHECK, REQ_LOGOUT,
     REQ_GET_MY_DATA, REQ_CHANGE_USER_DATA, REQ_SEARCH_USERS,
-    REQ_ADD_FRIEND, REQ_GET_NOTIFICATIONS, REQ_NOTIFICATION_ACTION
+    REQ_ADD_FRIEND, REQ_GET_NOTIFICATIONS, REQ_NOTIFICATION_ACTION, REQ_GET_FRIENDS, REQ_REMOVE_FRIEND
 };
 
 class SocketSender : public QObject {
@@ -69,4 +69,6 @@ class NetworkClient : public QObject {
         void addFriendResponse(uint16_t statusCode, const QString &targetUsername);
         void notificationsResponse(uint16_t statusCode, const QByteArray &notifications);
         void notificationActionResponse(uint16_t statusCode);
+        void friendsResponse(uint16_t statusCode, const QByteArray &friends);
+        void removeFriendResponse(uint16_t statusCode);
 };

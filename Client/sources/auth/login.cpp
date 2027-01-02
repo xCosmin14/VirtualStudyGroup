@@ -1,6 +1,6 @@
 #include "login.h"
 #include "auth_errors.h"
-#include "../settings/settings.h"
+#include "../state/appstate.h"
 
 #include <QRegularExpression>
 #include <QtEndian>
@@ -8,7 +8,6 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QSaveFile>
-#include <QFile>
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -50,13 +49,6 @@ bool Login::check_password() {
         return false;
     }
     return true;
-}
-
-void appendField(QByteArray &buf, const QByteArray &key, const QByteArray &value) {
-    buf.append(key); buf.append(':');
-    buf.append(QByteArray::number(value.size()));
-    buf.append(':'); buf.append(value);
-    buf.append("\r\n");
 }
 
 void Login::setErrorMessage(AuthError e) {
@@ -101,50 +93,6 @@ QByteArray Login::prepare_payload_data() {
     body.fill('\0');
 
     return packet;
-}
-
-
-QJsonObject readSessionObject() {
-    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (dirPath.isEmpty()) return {};
-
-    QFile session_file(dirPath + QStringLiteral("/session.json"));
-    if (!session_file.open(QIODevice::ReadOnly)) return {};
-
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(session_file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) return {};
-
-    return doc.object();
-}
-
-bool sendAuthRequest(NetworkClient *net, const QByteArray &action, RequestId id, const RequestFields &fields, bool quiet) {
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (net == nullptr || uid.isEmpty() || token.isEmpty()) return false;
-
-    QByteArray body;
-    body.reserve(256);
-    body.append("[" + action + "]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   QByteArray::number(id));
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-    for (const auto &[key, value] : fields) appendField(body, key, value);
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    net->sendApiRequest("127.0.0.1", 6767, packet, quiet);
-    packet.fill('\0');
-    return true;
 }
 
 static bool writeSessionObject(const QJsonObject &obj) {
@@ -199,35 +147,8 @@ bool Login::saveSession(const QString &uid, const QString &token) {
 }
 
 bool Login::get_startup_status() {
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-
-    if (uid.isEmpty() || token.isEmpty()) return false;
-
-    QByteArray body;
-    body.reserve(256);
-    body.append("[LOGIN_CHECK]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   "3");
-    appendField(body, "Logged",       "0");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    if (m_net == nullptr) return false;
-    m_startupCheckPending = true;
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
-
-    return true;
+    m_startupCheckPending = sendAuthRequest(m_net, "LOGIN_CHECK", REQ_LOGIN_CHECK);
+    return m_startupCheckPending;
 }
 
 void Login::clearSession() {
@@ -247,41 +168,11 @@ void Login::clearSession() {
 }
 
 void Login::logout() {
-    if (m_net == nullptr) {
-        clearSession();
-        emit logoutSuccess();
-        return;
-    }
+    m_logoutPending = sendAuthRequest(m_net, "LOGOUT", REQ_LOGOUT);
+    if (m_logoutPending) return;   // sesiunea se șterge la răspuns
 
-    const QJsonObject obj  = readSessionObject();
-    const QByteArray uid   = obj.value(QStringLiteral("uid")).toString().toUtf8();
-    const QByteArray token = obj.value(QStringLiteral("device_token")).toString().toUtf8();
-    if (uid.isEmpty() || token.isEmpty()) {
-        clearSession();
-        emit logoutSuccess();
-        return;
-    }
-
-    QByteArray body;
-    body.reserve(256);
-    body.append("[LOGOUT]\r\n");
-    appendField(body, "Version",      "1");
-    appendField(body, "Request-ID",   "4");
-    appendField(body, "Logged",       "1");
-    appendField(body, "User-ID",      uid);
-    appendField(body, "Device-Token", token);
-
-    const quint32 netTotalLen = qToBigEndian(static_cast<quint32>(body.size()));
-
-    QByteArray packet;
-    packet.reserve(static_cast<int>(sizeof(netTotalLen)) + body.size());
-    packet.append(reinterpret_cast<const char*>(&netTotalLen), sizeof(netTotalLen));
-    packet.append(body);
-    body.fill('\0');
-
-    m_logoutPending = true;
-    m_net->sendApiRequest("127.0.0.1", 6767, packet);
-    packet.fill('\0');
+    clearSession();
+    emit logoutSuccess();
 }
 
 

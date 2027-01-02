@@ -47,7 +47,7 @@ qt_add_qml_module(appClient
 
     RESOURCES
         assets/icons/Notification.svg assets/icons/Search.svg assets/icons/Seen.svg
-        assets/icons/AddFriend.svg assets/icons/AddButton.svg
+        assets/icons/AddFriend.svg assets/icons/RemoveFriend.svg assets/icons/AddButton.svg
         assets/images/FormBackground.jpg assets/images/FormLeftImg.png
         assets/images/Hamster1.jpg assets/images/Hamster2.jpg assets/images/Hamster3.jpg
         assets/images/LearningTogether.png

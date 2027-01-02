@@ -486,3 +486,27 @@ protocol::Status queries::get_notifications_query(sqlite3* db, int64_t uid, int6
     fprintf(stderr, "[get_notifications QUERY] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
     return protocol::Status::INTERNAL_SERVER_ERROR;
 }
+
+protocol::Status queries::get_friends_query(sqlite3* db, int64_t uid, std::vector<friend_st>& out) {
+    if (db == nullptr) return protocol::Status::INTERNAL_SERVER_ERROR;
+    if (uid <= 0) return protocol::Status::BAD_REQUEST;
+
+    DB::Statement stmt(
+        db,
+        "SELECT u.uid, u.username, u.display_name, u.photo_path "
+        "FROM Friendships f JOIN Users u ON u.uid = IIF(f.uid_1 = ?1, f.uid_2, f.uid_1) "
+        "WHERE f.uid_1 = ?1 OR f.uid_2 = ?1 ORDER BY u.display_name COLLATE NOCASE;"
+    );
+    if (!stmt.ok() || !stmt.bind_int(1, uid)) return protocol::Status::INTERNAL_SERVER_ERROR;
+
+    int rc;
+    while ((rc = stmt.step()) == SQLITE_ROW)
+        out.push_back({
+            stmt.col_int(0), std::string(stmt.col_text(1)), 
+            std::string(stmt.col_text(2)), std::string(stmt.col_text(3))
+        });
+    if (rc == SQLITE_DONE) return protocol::Status::OK;
+
+    fprintf(stderr, "[get_friends QUERY] SELECT error (%d): %s\n", rc, sqlite3_errmsg(db));
+    return protocol::Status::INTERNAL_SERVER_ERROR;
+}

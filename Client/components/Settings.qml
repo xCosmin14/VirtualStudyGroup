@@ -37,18 +37,16 @@ Item {
                                              : (root.isMobile ? "#9fa3b2" : "#9399ad")
     readonly property color rowDividerColor: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.10)
 
-    readonly property int visibleFriendsCount: {
-        var q = root.searchQuery.trim().toLowerCase()
-        var count = 0
-        for (var i = 0; i < friendsModel.count; ++i) {
-            var item = friendsModel.get(i)
-            if (q.length === 0
-                    || item.username.toLowerCase().indexOf(q) !== -1
-                    || item.fullName.toLowerCase().indexOf(q) !== -1) {
-                count++
-            }
-        }
-        return count
+    function matchesSearch(item) {
+        const q = root.searchQuery.trim().toLowerCase()
+        return item.username.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)
+    }
+    readonly property int visibleFriendsCount: SettingsForm.friends.filter(matchesSearch).length
+
+    Component.onCompleted: SettingsForm.get_friends()
+    Connections {
+        target: AppState
+        function onFriendsChanged() { SettingsForm.get_friends() }
     }
 
     function savePersonalDetails() {
@@ -86,26 +84,6 @@ Item {
                 SettingsForm.changePhoto(selectedFile)
                 root.avatarChanged(selectedFile)
             }
-        }
-    }
-
-    ListModel {
-        id: friendsModel
-
-        ListElement {
-            username: "VaseaCuriosul67"
-            fullName: "Vasile Popescu"
-            avatar: "../assets/images/Hamster1.jpg"
-        }
-        ListElement {
-            username: "VaseaCuriosul67"
-            fullName: "Vasile Popescu"
-            avatar: "../assets/images/Hamster2.jpg"
-        }
-        ListElement {
-            username: "VaseaCuriosul67"
-            fullName: "Vasile Popescu"
-            avatar: "../assets/images/Hamster3.jpg"
         }
     }
 
@@ -1033,15 +1011,19 @@ Item {
                                     spacing: root.isMobile ? 0 : Theme.space16
 
                                     Repeater {
-                                        model: friendsModel
+                                        model: SettingsForm.friends
 
                                         delegate: Item {
                                             id: friendRow
-                                            readonly property bool matchesSearch: {
-                                                var q = root.searchQuery.trim().toLowerCase()
-                                                return q.length === 0
-                                                       || model.username.toLowerCase().indexOf(q) !== -1
-                                                       || model.fullName.toLowerCase().indexOf(q) !== -1
+                                            required property var modelData
+                                            required property int index
+                                            readonly property bool matchesSearch: root.matchesSearch(modelData)
+                                            property bool confirmRemove: false
+
+                                            Timer {
+                                                running: friendRow.confirmRemove
+                                                interval: 3500
+                                                onTriggered: friendRow.confirmRemove = false
                                             }
 
                                             Layout.fillWidth: true
@@ -1057,7 +1039,8 @@ Item {
                                                 CircularAvatar {
                                                     width: root.isMobile ? 40 : 48
                                                     height: root.isMobile ? 40 : 48
-                                                    source: model.avatar
+                                                    source: friendRow.modelData.photo
+                                                    fallbackText: friendRow.modelData.name.charAt(0).toUpperCase()
                                                 }
 
                                                 ColumnLayout {
@@ -1066,7 +1049,7 @@ Item {
 
                                                     Text {
                                                         Layout.fillWidth: true
-                                                        text: model.username
+                                                        text: friendRow.modelData.username
                                                         font.family: Theme.fontFamily
                                                         font.weight: Font.DemiBold
                                                         font.pixelSize: root.isMobile ? Theme.fsSmall : Theme.fsBase
@@ -1076,7 +1059,9 @@ Item {
 
                                                     Text {
                                                         Layout.fillWidth: true
-                                                        text: model.fullName
+                                                        text: friendRow.confirmRemove
+                                                              ? qsTr("Apasă din nou pentru a șterge")
+                                                              : friendRow.modelData.name
                                                         font.family: Theme.fontFamily
                                                         font.weight: Font.Normal
                                                         font.pixelSize: Theme.fsSmall
@@ -1085,11 +1070,34 @@ Item {
                                                         elide: Text.ElideRight
                                                     }
                                                 }
+
+                                                Button {
+                                                    Layout.preferredWidth: 40
+                                                    Layout.preferredHeight: 40
+                                                    text: qsTr("Șterge prietenul")
+                                                    display: AbstractButton.IconOnly
+                                                    icon.source: "../assets/icons/RemoveFriend.svg"
+                                                    icon.width: 22
+                                                    icon.height: 22
+                                                    icon.color: hovered || friendRow.confirmRemove ? Theme.semanticRed : Theme.text
+                                                    background: Rectangle {
+                                                        radius: Theme.space8
+                                                        color: parent.hovered || friendRow.confirmRemove
+                                                               ? Qt.rgba(Theme.semanticRed.r, Theme.semanticRed.g, Theme.semanticRed.b, 0.18)
+                                                               : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
+                                                    }
+                                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                                    onClicked: {
+                                                        if (friendRow.confirmRemove)
+                                                            SettingsForm.remove_friend(friendRow.modelData.uid)
+                                                        friendRow.confirmRemove = !friendRow.confirmRemove
+                                                    }
+                                                }
                                             }
 
                                             // Linie despărțitoare între rânduri
                                             Rectangle {
-                                                visible: index < friendsModel.count - 1
+                                                visible: friendRow.index < SettingsForm.friends.length - 1
                                                 anchors.left: parent.left
                                                 anchors.leftMargin: root.isMobile ? 52 : 64
                                                 anchors.right: parent.right

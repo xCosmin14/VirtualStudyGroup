@@ -22,9 +22,15 @@ struct user_match {
 };
 
 struct notification {
-    std::string fields;       // câmpurile text, deja separate de \x1F
+    std::string fields;       // separate de \x1F
     std::string photo_path;   // poza grupului, dacă notificarea ține de un grup, altfel a autorului
     bool from_group;
+};
+
+struct friend_st {
+    int64_t uid;
+    std::string username, name;
+    std::string photo_path;
 };
 
 enum NotificationType { NOTIF_FRIEND_REQUEST = 1, NOTIF_FRIEND_ACCEPTED };
@@ -52,4 +58,5 @@ namespace queries {
     protocol::Status dismiss_notification_query(sqlite3* db, int64_t uid, int64_t notification_id);
     protocol::Status dismiss_all_notifications_query(sqlite3* db, int64_t uid, int64_t max_notification_id);
     protocol::Status get_notifications_query(sqlite3* db, int64_t uid, int64_t after_id, std::vector<notification>& out);
+    protocol::Status get_friends_query(sqlite3* db, int64_t uid, std::vector<friend_st>& out);
 }

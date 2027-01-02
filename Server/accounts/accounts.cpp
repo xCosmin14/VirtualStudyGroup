@@ -468,4 +468,40 @@ namespace FriendsHandlers {
         }
         res.add("Notifications", out);
     }
+
+    void get_friends(const protocol::ParsedPacket& req, protocol::PacketBuilder& res) {
+        int64_t uid = queries::parse_uid(req.get("User-ID"));
+        if (uid <= 0) {
+            res.set_status(protocol::Status::BAD_REQUEST);
+            return;
+        }
+
+        sqlite3* db = DB::conn();
+        std::vector<friend_st> friends;
+        protocol::Status rc = queries::get_friends_query(db, uid, friends);
+        res.set_status(rc);
+        if (rc != protocol::Status::OK) return;
+
+        size_t total = 4096;
+        for (const friend_st& f : friends)
+            total += 19 + f.username.size() + f.name.size() + 4;   // uid text (max. 19 cifre) + 4 separatori
+
+        std::string out, photo;
+        for (const friend_st& f : friends) {
+            if (!out.empty()) out.push_back('\n');
+            out.append(std::to_string(f.uid));
+            out.push_back('\x1F');
+            out.append(f.username);
+            out.push_back('\x1F');
+            out.append(f.name);
+            out.push_back('\x1F');
+
+            read_photo(f.photo_path, photo);
+            const size_t encoded = (photo.size() + 2) / 3 * 4;   // base64
+            if (total + encoded > protocol::MAX_PACKET_SIZE_WITH_IMG) continue;
+            total += encoded;
+            out.append(to_base64(photo));
+        }
+        res.add("Friends", out);
+    }
 }

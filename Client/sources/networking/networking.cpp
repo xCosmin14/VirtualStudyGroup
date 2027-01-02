@@ -262,6 +262,12 @@ void NetworkClient::receiveLoop(int fd) {
             case REQ_NOTIFICATION_ACTION:
                 emit notificationActionResponse(status);
                 break;
+            case REQ_GET_FRIENDS:
+                emit friendsResponse(status, extractField(response, "Friends"));
+                break;
+            case REQ_REMOVE_FRIEND:
+                emit removeFriendResponse(status);
+                break;
             default:
                 break;
         }
